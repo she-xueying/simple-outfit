@@ -67,6 +67,7 @@ void fragment() {
 # Prebuild GLB assets as Godot scenes, keeping the same paths in editor and export builds.
 func _initialize() -> void:
     var clothes_only = OS.get_cmdline_user_args().has("--clothes-only")
+    var menswear = OS.get_cmdline_user_args().has("--menswear-only")
     var roles = DirAccess.get_directories_at("res://models")
     for role in roles:
         var folder = "res://models/" + role + "/"
@@ -74,6 +75,8 @@ func _initialize() -> void:
         DirAccess.make_dir_recursive_absolute(destination)
         for filename in DirAccess.get_files_at(folder):
             if filename.get_extension() != "glb":
+                continue
+            if menswear and (role != "male" or not filename.begins_with("m_")):
                 continue
             if clothes_only and filename.get_basename() in ["person","base_top","base_bottom","feet"]:
                 continue

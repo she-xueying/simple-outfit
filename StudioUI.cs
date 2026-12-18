@@ -96,6 +96,10 @@ public partial class Thumbnails : Node
     public required DressingRoom Room { get; init; }
     public bool Busy => busy;
 
+    private static bool Bake(string path) => OS.IsDebugBuild() &&
+        (OS.GetCmdlineUserArgs().Contains("--bake") ||
+        (path.StartsWith("res://assets/male/") && OS.GetCmdlineUserArgs().Contains("--bake-menswear")));
+
     public void Show(Node parent,string role,Piece item,float x,float y,float w,float h)
     {
         var target=StudioUI.Place(parent,new TextureRect {
@@ -107,7 +111,7 @@ public partial class Thumbnails : Node
         else
         {
             string preview = $"res://previews/{role}/{item.Model}.webp";
-            if (Godot.FileAccess.FileExists(preview) && !(OS.IsDebugBuild() && OS.GetCmdlineUserArgs().Contains("--bake")))
+            if (Godot.FileAccess.FileExists(preview) && !Bake(path))
             {
                 using var photo=new Image();
                 if (photo.LoadWebpFromBuffer(Godot.FileAccess.GetFileAsBytes(preview))==Error.Ok)
@@ -150,7 +154,7 @@ public partial class Thumbnails : Node
                 await ToSignal(RenderingServer.Singleton,RenderingServer.SignalName.FramePostDraw);
                 using var snapshot=vp.GetTexture().GetImage();
                 #if DEBUG
-                if(OS.GetCmdlineUserArgs().Contains("--bake"))
+                if(Bake(path))
                 {
                     var output=path.Replace("res://assets/","res://previews/").Replace(".scn",".webp");
                     DirAccess.MakeDirRecursiveAbsolute(output.GetBaseDir());

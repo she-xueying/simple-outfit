@@ -9,6 +9,7 @@ from pathlib import Path
 import numpy as np
 from scipy.interpolate import PchipInterpolator
 import models as m
+import menswear
 
 def gauss(x):
     return np.exp(-x*x)
@@ -47,11 +48,14 @@ def save(name):
     m.save(name,fitted=True)
 
 def upper(item,col):
-    roomy={'knit':0,'stripe':4,'cardigan':2,'sweat':8}[item]
+    roomy={'knit':0,'stripe':4,'cardigan':2,'sweat':8,
+           'm_oxford':2,'m_halfzip':7,'m_jacket':6,'m_polo':1}[item]
     sweater=item=='sweat'
     stripe=item=='stripe'
     cardigan=item=='cardigan'
     rib='e1d1ba' if item=='knit' else '31435b' if stripe else '934756' if cardigan else '829687'
+    if male:
+        rib=menswear.TRIM[item]
     hem=(518 if male else 458)+roomy*2
     neck=241 if male else 248
     bust=80 if male else 61
@@ -72,6 +76,9 @@ def upper(item,col):
         [hem-1,0,2,h-1,54+roomy*.5],[hem,0,2,h-2,53+roomy*.5]]
     if male:
         rows[7][3]=max(77,rows[7][3])
+        if item in ('m_jacket','m_oxford'):
+            for row in rows[7:]:
+                row[3]=max(row[3],h)
     else:
         rows[8][3]=.49*under+.51*h
         rows[1][3]+=6
@@ -84,6 +91,9 @@ def upper(item,col):
         end=wrist if sleeve else hem
         t=(end-y)
         band=t<= (18 if sleeve else 13)
+        if item=='m_oxford' and not sleeve:
+            p[:,:,1]+=9*np.cos(a)**2*gauss(t/16)
+            band=t<=2
         # Lateral drag folds at the elbow or waist, softer vertical folds in the drape.
         weight=np.clip(t/33,0,1)*np.clip((y-275)/40,0,1)
         if sleeve:
@@ -110,6 +120,14 @@ def upper(item,col):
         shade+=.042*folds+.024*np.cos(a*32+y*.012)
         shade-=.095*gauss((y-neck-10)/4)
         color=material(c,shade)
+        if item=='m_polo':
+            piping=(abs(y-317)<2.3)|(abs(y-326)<2.3)
+            color=np.where(piping[:,:,None],material('eadfc4',shade),color)
+        if item=='m_halfzip':
+            panel=(y>312)&(y<348)
+            trim=(y>=348)&(y<354)
+            color=np.where(panel[:,:,None],material('3c5064',shade),color)
+            color=np.where(trim[:,:,None],material('ac714f',shade),color)
         if stripe:
             # Align stripes by actual height across sleeves and torso.
             cream=(y>305)&(y<end-17)&(((y-305)%24)<7.6)
@@ -142,6 +160,8 @@ def upper(item,col):
               [wrist-1,s*center,18,cuff,16.9],[wrist,s*center,18,cuff-1,16]]
         surface(rows,col,lambda p,a,c:fabric(p,a,c,True,s),232 if stripe else 112,72)
     front=PchipInterpolator(torso[:,0,1],torso[:,0,2])
+    if male:
+        menswear.shirt_details(item,torso,hem,pipe,surface)
     if cardigan:
         levels=np.linspace(neck+12,hem-1,28)
         for x in [-5.5,5.5]:
@@ -156,18 +176,21 @@ def upper(item,col):
 
 
 def trousers(item,c):
-    wide=item=='wide'
-    jeans=item=='denim'
-    tailoring=item in ('dress','straight')
+    wide=item in ('wide','m_cargo')
+    jeans=item in ('denim','m_denim')
+    tailoring=item in ('dress','straight','m_suit','m_chinos')
     waist=445 if male else 416
     hip=81 if male else 77
     half=73 if male else 55
     center=39 if male else 34
     end=933 if male else 938
-    bottom={'wide':34,'denim':23,'straight':27,'dress':24}[item]+(2 if male else 0)
+    bottom={'wide':34,'denim':23,'straight':27,'dress':24,
+            'm_suit':24,'m_chinos':25,'m_cargo':29,'m_denim':28}[item]+(2 if male else 0)
     top=540 if male else 515
     inner=39 if male else 36
     shade='b09c80' if wide else '4a6686' if jeans else '292830' if item=='straight' else '66473d'
+    if male:
+        shade=menswear.TRIM[item]
     for s in [-1,1]:
         rows=[[waist,s*half*.5,1,half*.5,39],[waist+15,s*(half+3)*.5,1,(half+3)*.5,41],
               [top-27,s*hip*.5,0,hip*.5,53],[top,s*hip*.5,-2,hip*.5,54],
@@ -202,6 +225,8 @@ def trousers(item,c):
             return material(col,light)
         leg=surface(rows,c,drape,166,80)
         pipe(leg[::5,20 if s==1 else 60,:],.64,shade)
+        if male:
+            menswear.trouser_details(item,s,leg,c,pipe,surface)
         if jeans:
             for j in [0,1]:
                 pipe([[s*(half*.4),waist+17,35+j],[s*half*.69,waist+39,36+j],
@@ -226,8 +251,8 @@ def trousers(item,c):
     save(item)
 
 def footwear(item,c):
-    sport=item=='trainer'
-    boot=item=='boot'
+    sport=item in ('trainer','m_runner')
+    boot=item in ('boot','m_desert')
     sole='ddd7cc' if sport else '30262a' if boot else '201f24'
     h=15 if sport else 10
     for s in [-1,1]:
@@ -249,7 +274,9 @@ def footwear(item,c):
         shoe([[-h,17,25,60],[-h+3,17,26,61],[-3,17,26,61],[0,17,24.5,60]],sole)
         shoe([[-(89 if boot else 65),-4,18,19],[-50,-4,19,21],[-43,1,22,32],
               [-37,8,22.5,42],[-30,15,24,56],[-h,17,25,60]],c)
-        if sport:
+        if male:
+            menswear.shoe_details(item,x,s,floor,pipe,shoe)
+        elif sport:
             m.ell(x,floor-51,17,14,10,5,'dfd7cd')
             for j in range(4):
                 y=floor-44+j*4.2
@@ -272,7 +299,9 @@ def footwear(item,c):
 
 def accessory(item,c):
     x=92 if male else 102
-    if item=='chain':
+    if male:
+        menswear.accessory(item,c,x,wrist,pipe,surface)
+    elif item=='chain':
         for s in [-1,1]:
             pipe([[s*a,b,z] for a,b,z in [(24,248 if male else 255,7),(25,264,33),
                   (23,280,42),(19,302,50),(12,319,55),(0,332,59)]],1.37,c)
@@ -308,14 +337,14 @@ def accessory(item,c):
         m.ell(cx+18,y+23,18,3,5,10,'dfbe8d')
     save(item)
 
-def generate():
+def generate(roles=('female','male')):
     global male,scale,floor,wrist
     items=json.loads(Path('data/catalog.json').read_text(encoding='utf-8'))['items']
     palette=dict(knit='f4e6d4',stripe='394c66',cardigan='ac5969',sweat='9cb09d',
                  straight='42414a',denim='7691ac',wide='dacbb7',dress='826158',
                  trainer='f6f2eb',loafer='363239',boot='775543')
     makers=dict(top=upper,bottom=trousers,shoes=footwear,extra=accessory)
-    for role in ('female','male'):
+    for role in roles:
         m.role=role
         male=role=='male'
         floor=982 if male else 989
@@ -328,4 +357,8 @@ def generate():
             makers[piece['slot']](name,palette.get(name,piece['color']))
 
 if __name__=='__main__':
-    generate()
+    import argparse
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--role',choices=('male','female'))
+    role=parser.parse_args().role
+    generate([role] if role else ('female','male'))

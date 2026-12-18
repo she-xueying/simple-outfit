@@ -13,10 +13,10 @@ public partial class DressingRoom : SubViewportContainer
     private readonly TextureRect[] portraits = [new(), new(), new()];
     private readonly Dictionary<string,ImageTexture> sheets = new();
     private readonly GarmentPass garments=new();
+    private readonly Dictionary<(string,int),ShaderMaterial> clips=new();
     private string? currentRole;
-    private enum DisplayMode { Front, Orbit, Comparison }
-    private DisplayMode display;
-    internal bool ShowReference => display!=DisplayMode.Orbit && UseReferenceCards && portraits[0].Texture!=null;
+    internal int FixedView { get; private set; } = 0;
+    internal bool ShowReference => FixedView>=0 && UseReferenceCards && portraits[FixedView].Texture!=null;
     internal bool UseReferenceCards { get; init; } = true;
     private readonly Dictionary<string, PackedScene> cache = new();
     private readonly Queue<string> recent = new();
@@ -26,8 +26,8 @@ public partial class DressingRoom : SubViewportContainer
     private Vector2 dragTravel;
     private int generation;
     internal event Action? ViewChanged;
-    internal bool ThreeViews => display==DisplayMode.Comparison;
-    internal bool FrontView => display==DisplayMode.Front;
+    // Only the offline model sheet exporter displays the three angles together.
+    private bool ThreeViews => !UseReferenceCards;
     internal float Unit => Size.Y / camera.Size;
     internal float Ground => Size.Y / 2 + (8.04f+focus)*Unit;
     internal bool ShowShadow => zoom==1 && pitch==0;
@@ -35,7 +35,7 @@ public partial class DressingRoom : SubViewportContainer
     internal float RotationAngle => yaw;
     internal void Rotate(float angle)
     {
-        display=DisplayMode.Orbit;
+        FixedView=-1;
         yaw=angle;
         UpdateCamera();
     }
@@ -88,29 +88,23 @@ public partial class DressingRoom : SubViewportContainer
         viewport.Msaa3D = low ? Viewport.Msaa.Disabled : Viewport.Msaa.Msaa4X;
     }
 
-    public void ResetView() => SetView(DisplayMode.Front);
-    public void Compare() => SetView(DisplayMode.Comparison);
+    public void ResetView() => SelectView(0);
 
-    private void SetView(DisplayMode mode)
+    public void SelectView(int index)
     {
         dragging=false;
-        display=mode;
-        yaw = 0;
+        FixedView=index;
+        yaw=Angles[index];
         pitch = 0;
         focus = -.395f;
         zoom = 1;
         UpdateCamera();
     }
 
-    public void Inspect(int index=0)
-    {
-        if (display!=DisplayMode.Orbit) Rotate(Angles[index]);
-    }
-
     public void Zoom(float amount, float cursor = .5f)
     {
         if (zoom==1 && amount<=1) return;
-        Inspect();
+        FixedView=-1;
         float previous = zoom;
         zoom = Mathf.Clamp(zoom*amount,1,3.6f);
         focus += (.5f-cursor)*16.28f*(1/previous-1/zoom);
@@ -127,9 +121,9 @@ public partial class DressingRoom : SubViewportContainer
         for (int i=0;i<views.Length;i++)
         {
             views[i].Visible = !ShowReference && (ThreeViews || i==0);
-            portraits[i].Visible=ShowReference && (ThreeViews || i==0);
+            portraits[i].Visible=ShowReference && i==FixedView;
             portraits[i].Size=new Vector2(width-26,15.65f*Unit);
-            portraits[i].Position=new Vector2(i*width+13,(Size.Y-portraits[i].Size.Y)/2);
+            portraits[i].Position=new Vector2(13,(Size.Y-portraits[i].Size.Y)/2);
             views[i].Position = ThreeViews ? new Vector3((i-1)*Size.X/(3*Unit),0,0) : Vector3.Zero;
             views[i].Rotation = new Vector3(0,ThreeViews ? Angles[i] : yaw,0);
         }
@@ -143,9 +137,6 @@ public partial class DressingRoom : SubViewportContainer
     {
         if (e is InputEventMouseButton b)
         {
-            // Only a comparison card has a direction associated with its X position.
-            if (ThreeViews && b.Pressed && b.ButtonIndex is MouseButton.Left or MouseButton.WheelUp)
-                Inspect(Mathf.Clamp((int)(b.Position.X*3/Size.X),0,2));
             if (b.ButtonIndex == MouseButton.Left)
             {
                 dragging=b.Pressed;
@@ -157,12 +148,12 @@ public partial class DressingRoom : SubViewportContainer
         if (e is InputEventMouseMotion m && dragging && m.ButtonMask.HasFlag(MouseButtonMask.Left))
         {
             var delta=m.Relative;
-            if(FrontView)
+            if(FixedView>=0)
             {
                 dragTravel+=delta;
                 if(dragTravel.LengthSquared()<9) return;
                 delta=dragTravel;
-                display=DisplayMode.Orbit;
+                FixedView=-1;
             }
             yaw = Mathf.Wrap(yaw+delta.X*Mathf.Tau/Mathf.Min(Size.X*.9f,700),-Mathf.Pi,Mathf.Pi);
             pitch = Mathf.Clamp(pitch+delta.Y*.004f,-.22f,.24f);
@@ -212,6 +203,7 @@ public partial class DressingRoom : SubViewportContainer
 
     public async Task<bool> Wear(string role, Look? look)
     {
+        if(look!=null && look.Pieces.Any(p=>!p.Roles.Contains(role))) return false;
         int request = ++generation;
         var names = look == null ? new[] { "person","feet","base_top","base_bottom" }
             : look.Pieces.Select(p=>p.Model).Prepend("person").ToArray();
@@ -224,9 +216,22 @@ public partial class DressingRoom : SubViewportContainer
         bool samePerson=currentRole==role;
         if(!samePerson)
             for(int i=0;i<3;i++)
+            {
                 portraits[i].Texture=UseReferenceCards && sheet!=null
                     ? new AtlasTexture { Atlas=sheet,Region=regions[i],FilterClip=true } : null;
-        if(UseReferenceCards) garments.SetLook(role,sheet,regions,models,look!=null);
+                if (portraits[i].Texture!=null)
+                {
+                    if(!clips.TryGetValue((role,i),out var clip))
+                        clips[(role,i)]=clip=PortraitClip.Create(role=="male",i,regions[i]);
+                    portraits[i].Material=clip;
+                }
+            }
+        if(UseReferenceCards)
+        {
+            foreach(var portrait in portraits)
+                if(portrait.Material is ShaderMaterial clip) clip.SetShaderParameter("dressed",look!=null);
+            garments.SetLook(role,sheet,regions,models,look!=null);
+        }
         // All three instances share the same packed mesh resources. Commit the complete
         // outfit in one frame, only after every part has loaded for this generation.
         foreach (var view in views)
@@ -270,7 +275,7 @@ public partial class DressingRoom : SubViewportContainer
                           (Vector2I)(new Vector2(164,130)*scale));
     }
     internal ulong[] BodyIds() => views.Select(v=>v.GetChild(0).GetInstanceId()).ToArray();
-    internal bool MatchesClothing(Look l,string role) => ShowReference && garments.VisibleCount==(ThreeViews?3:1) &&
+    internal bool MatchesClothing(Look l,string role) => ShowReference && garments.IsOnlyVisible(FixedView) &&
         garments.Matches(l.Pieces.Select(p=>PathFor(role,p.Model)).ToArray());
     internal bool HasOutfit(string role, params string[] pieces) =>
         views.All(view => view.GetChildren().Select(node => node.SceneFilePath)

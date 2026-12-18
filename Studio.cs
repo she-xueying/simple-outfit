@@ -14,6 +14,8 @@ public partial class Studio : Control
     private readonly string[] tabs = ["上衣", "下装", "鞋子", "配饰"];
     private Thumbnails photos = null!;
     private Catalog catalog = null!;
+    private PersonalCloset closet = null!;
+    private bool closetReady;
     private StudioData settings = new();
     private string role = "female";
     private string category = "top";
@@ -26,9 +28,8 @@ public partial class Studio : Control
     private Panel? modal;
     private Control backdrop = null!;
     private Control tools = null!;
-    private readonly TextureRect[] shadows = new TextureRect[3];
-    private readonly Panel[] cards = new Panel[3];
-    private Button mode = null!;
+    private TextureRect shadow=null!;
+    private readonly List<Button> directions=[];
 
     public override async void _Ready()
     {
@@ -54,18 +55,17 @@ public partial class Studio : Control
             LabelAt(this,"衣橱文件已损坏，请重新安装完整客户端。",60,50,780,60,22);
             return;
         }
+        closet=new PersonalCloset(ProjectSettings.GlobalizePath("user://wardrobe"));
+        #if DEBUG
+        if(OS.GetCmdlineUserArgs().Contains("--check-studio"))
+            closet=new PersonalCloset(System.IO.Path.Combine(OS.GetUserDataDir(),Guid.NewGuid().ToString("N")));
+        #endif
+        try { closet.Load(); closetReady=true; }
+        catch(Exception) { closetReady=false; }
         backdrop = Put(this,new ColorRect { Color = new Color("fcf7f3") });
         Put(this,stage);
-        var shade=Glow(new Color("503a2b45"));
-        for(int i=0;i<3;i++)
-        {
-            cards[i]=Surface(backdrop,0,0,1,1,new Color("f0e6e0"),18);
-            shadows[i] = Put(backdrop,new TextureRect { Texture=shade,
-                ExpandMode=TextureRect.ExpandModeEnum.IgnoreSize, MouseFilter=MouseFilterEnum.Ignore });
-        }
-        mode=ActionAt(stage,"三视图",0,32,112,40,()=>{
-            if(room.ThreeViews) room.ResetView(); else room.Compare();
-        },new Color("ffffffbc"),Accent,20,15);
+        shadow=Put(backdrop,new TextureRect { Texture=Glow(new Color("503a2b45")),
+            ExpandMode=TextureRect.ExpandModeEnum.IgnoreSize, MouseFilter=MouseFilterEnum.Ignore });
         room.ViewChanged += LayoutViews;
         Put(stage,room);
         room.Quality(settings.Low);
@@ -83,6 +83,7 @@ public partial class Studio : Control
         Layout();
         await Reset(role);
         if (recovered) message.Text = "设置已恢复";
+        if (!closetReady) message.Text="本地套装读取失败，已暂停写入";
         #if DEBUG
         if (OS.GetCmdlineUserArgs().Contains("--check-studio")) await CheckStudio();
         #endif
@@ -90,19 +91,11 @@ public partial class Studio : Control
 
     private void LayoutViews()
     {
-        mode.Text=room.ThreeViews?"单人视图":"三视图";
-        for(int i=0;i<3;i++)
-        {
-            float center=room.Size.X*(i+.5f)/3;
-            cards[i].Visible=room.ThreeViews || (room.ZoomFactor==1 && i==1);
-            float width=room.ThreeViews ? room.Size.X/3-22 : Mathf.Min(room.Size.X-22,room.Size.Y*.39f);
-            cards[i].Size=new Vector2(width,room.Size.Y);
-            cards[i].Position=new Vector2(center-cards[i].Size.X/2,room.Position.Y);
-            var shadow=shadows[i];
-            shadow.Visible=!room.ShowReference && room.ShowShadow && (room.ThreeViews || i==1);
-            shadow.Size=new Vector2(4.7f,.66f)*room.Unit;
-            shadow.Position=new Vector2(center,room.Position.Y+room.Ground)-shadow.Size/2;
-        }
+        shadow.Visible=room.ShowShadow;
+        shadow.Size=new Vector2(4.7f,.66f)*room.Unit;
+        shadow.Position=new Vector2(room.Size.X/2,room.Position.Y+room.Ground)-shadow.Size/2;
+        for(int i=0;i<directions.Count;i++)
+            directions[i].SetPressedNoSignal(room.FixedView==i);
     }
 
     private void Layout()
@@ -111,28 +104,44 @@ public partial class Studio : Control
         float height=Size.Y;
         backdrop.Size = Size;
         stage.Size = new Vector2(left,height);
-        mode.Position=new Vector2(left-144,32);
         room.Position = new Vector2(0,125);
         room.Size = new Vector2(left,height-233);
         LayoutViews();
         roles.Position=new Vector2(32,29);
         roles.Size=new Vector2(200,48);
-        tools.Position=new Vector2(left*.5f-194,height-77);
-        tools.Size=new Vector2(388,54);
+        const float barWidth=640;
+        tools.Position=new Vector2((left-barWidth)/2,height-77);
+        tools.Size=new Vector2(barWidth,54);
         message.Position=new Vector2(0,height-104);
         message.Size=new Vector2(left,24);
         wardrobe.Position=new Vector2(left,0);
         wardrobe.Size=new Vector2(610,height);
         choices.Position=new Vector2(left+38,height-303);
         choices.Size=new Vector2(534,284);
+        directions.Clear();
         ClearChildren(tools);
-        Surface(tools,0,0,388,54,Paper,27);
+        Surface(tools,0,0,barWidth,54,Paper,27);
         ActionAt(tools,"−",6,4,46,46,()=>room.Zoom(1/1.2f),Paper,Ink,23,24).TooltipText="缩小";
         ActionAt(tools,"＋",52,4,46,46,()=>room.Zoom(1.2f),Paper,Ink,23,21).TooltipText="放大";
         Surface(tools,104,15,1,24,Line);
-        ActionAt(tools,"恢复视角",113,5,123,44,room.ResetView,Paper,Ink,22);
-        Surface(tools,242,15,1,24,Line);
-        ActionAt(tools,"重置试穿",250,5,128,44,()=>_ = Reset(role),Paper,Accent,22);
+        string[] titles=["正视图","侧视图","后视图"];
+        for(int i=0;i<titles.Length;i++)
+        {
+            int index=i;
+            var button=ActionAt(tools,titles[i],113+84*i,7,82,40,()=>room.SelectView(index),Paper,Ink,20);
+            button.ToggleMode=true;
+            button.ActionMode=BaseButton.ActionModeEnum.Press;
+            button.AddThemeStyleboxOverride("pressed",Box(Accent,20));
+            button.AddThemeStyleboxOverride("hover_pressed",Box(Accent,20));
+            button.AddThemeColorOverride("font_pressed_color",Paper);
+            button.AddThemeColorOverride("font_hover_pressed_color",Paper);
+            directions.Add(button);
+        }
+        Surface(tools,372,15,1,24,Line);
+        ActionAt(tools,"恢复视角",380,5,120,44,room.ResetView,Paper,Ink,22);
+        Surface(tools,504,15,1,24,Line);
+        ActionAt(tools,"重置试穿",510,5,122,44,()=>_ = Reset(role),Paper,Accent,22);
+        LayoutViews();
         if (modal!=null) modal.Size=Size;
         Refresh();
     }
@@ -152,6 +161,7 @@ public partial class Studio : Control
         ClearChildren(wardrobe);
         Surface(wardrobe,0,0,610,Size.Y,Paper,0);
         LabelAt(wardrobe,"我的衣橱",38,29,229,49,30,Ink,true);
+        ActionAt(wardrobe,"我的套装",391,34,102,37,MyOutfits,Soft,Accent,20,15);
         ActionAt(wardrobe,"设置",504,34,68,37,OpenSettings,Soft,Muted,20,15);
         Surface(wardrobe,38,140,534,1,Line,0);
         for(int i=0;i<4;i++)
@@ -173,11 +183,12 @@ public partial class Studio : Control
         for(int i=0;i<items.Length;i++)
         {
             var piece=items[i];
-            bool selected=piece==anchor;
+            bool selected=!manual && piece==anchor;
             bool wearing=worn?.Pieces.Contains(piece)==true;
             Color bg=selected?new Color("eaf0e8"):Soft;
             var card=ActionAt(grid,"",i%2*274,i/2*(cardHeight+14),260,cardHeight,()=>{
-                if (piece.Slot is "top" or "bottom") _=SelectPiece(piece);
+                if (manual) _=ReplacePiece(piece);
+                else if (piece.Slot is "top" or "bottom") _=SelectPiece(piece);
                 else Details(piece);
             },bg);
             card.TooltipText=piece.Name+" · "+string.Join(" / ",piece.Scenes);
@@ -198,8 +209,15 @@ public partial class Studio : Control
     {
         ClearChildren(choices);
         Surface(choices,0,0,534,1,Line,0);
-        LabelAt(choices,"搭配推荐",0,14,210,40,22,Ink,true);
-        if(anchor!=null) LabelAt(choices,"已选   "+anchor.Name,210,14,324,40,15,Accent,false,HorizontalAlignment.Right);
+        LabelAt(choices,manual?"手动搭配":"搭配推荐",0,14,110,40,22,Ink,true);
+        ActionAt(choices,manual?"返回推荐":"手动搭配",326,15,99,37,ToggleManual,Soft,Accent,19,15);
+        if(worn!=null) ActionAt(choices,"保存套装",435,15,99,37,SaveLookDialog,Accent,Paper,19,15);
+        if(manual)
+        {
+            ManualSummary();
+            return;
+        }
+        if(anchor!=null) LabelAt(choices,"已选   "+anchor.Name,115,14,200,40,15,Accent);
         if(looks.Count==0)
         {
             Surface(choices,0,65,534,198,new Color("f3f5ef"),18);
@@ -258,6 +276,7 @@ public partial class Studio : Control
             return;
         }
         if(role!=target) category="top";
+        manual=false;
         role=target;
         worn=null;
         anchor=null;

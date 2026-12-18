@@ -65,7 +65,6 @@ internal sealed partial class GarmentPass : SubViewport
             m.SetShaderParameter("male",male);
             m.SetShaderParameter("column",i);
             m.SetShaderParameter("origin",origins[i]);
-            m.SetShaderParameter("bounds",new Vector2(regions[i].Position.X,regions[i].End.X));
         }
         RenderTargetUpdateMode=dressed?UpdateMode.Once:UpdateMode.Disabled;
     }
@@ -86,49 +85,39 @@ internal sealed partial class GarmentPass : SubViewport
     }
 
     internal int VisibleCount => layers.Count(layer=>layer.Visible);
+    internal bool IsOnlyVisible(int i) => VisibleCount==1 && layers[i].Visible;
     internal bool Matches(string[] expected) => turns.All(turn=>
         turn.GetChildren().Select(n=>n.SceneFilePath).SequenceEqual(expected));
 
     // Only the garment layer is shaded. Hair and hands in front of the clothing
     // remain visible through cut-outs. Coordinates are in the original sheet.
-    private const string Composite="""
-shader_type canvas_item;
-render_mode unshaded;
-uniform sampler2D sheet : filter_linear_mipmap, repeat_disable;
-uniform int column;
-uniform bool male;
-uniform float origin;
-uniform vec2 bounds;
+    internal const string Occlusion="""
 
-void fragment() {
-    vec2 p=UV*vec2(1080.,924.)+vec2(origin-180.-360.*float(column),80.);
-    float x=p.x-origin;
+vec2 occlusion(vec2 p,vec3 src,int view,bool man) {
+    bool side=view==1;
+    bool back=view==2;
+    float centerX=side?(man?1164.:1156.):back?(man?1903.:1902.):(man?451.:447.);
+    float x=p.x-centerX;
     float y=p.y;
-    bool side=column==1;
-    bool back=column==2;
-    vec2 atlas=vec2(2336.,1056.);
-    vec3 src=texture(sheet,p/atlas).rgb;
-    vec4 cloth=texture(TEXTURE,UV);
-
     float hair=0.;
-    if(!male && y<370. && (back || side)) {
+    if(!man && y<370. && (back || side)) {
         bool tail=side ? x>32. : abs(x)<39.;
         if(tail) hair=1.-smoothstep(.48,.8,src.r);
     }
     float hands=0.;
-    float wrist=male?517.:502.;
-    if(y>wrist && y<(male?599.:585.)) {
+    float wrist=man?517.:502.;
+    if(y>wrist && y<(man?599.:585.)) {
         if(side) {
             float t=smoothstep(wrist,wrist+33.,y);
-            float tip=smoothstep(wrist+48.,male?587.:582.,y);
-            float mid=mix(male?1156.:1139.,male?1155.:1136.,t);
-            float radius=mix(11.5,male?16.:14.6,t);
+            float tip=smoothstep(wrist+48.,man?587.:582.,y);
+            float mid=mix(man?1156.:1139.,man?1155.:1136.,t);
+            float radius=mix(11.5,man?16.:14.6,t);
             radius*=sqrt(1.-tip*tip);
             hands=1.-smoothstep(radius-1.,radius+.6,abs(p.x-mid));
-        } else if(abs(x)>(male?70.:87.)) {
+        } else if(abs(x)>(man?70.:87.)) {
             // Include the light passing along the fingertips, but reject beige trouser fabric.
-            hands=smoothstep(male?.102:.088,.156,src.r-src.b);
-            if(male) {
+            hands=smoothstep(man?.102:.088,.156,src.r-src.b);
+            if(man) {
                 float inner=back?73.:74.;
                 inner+=4.*(1.-smoothstep(522.,544.,y));
                 hands*=smoothstep(inner,inner+2.,abs(x));
@@ -136,35 +125,40 @@ void fragment() {
         }
         hands*=smoothstep(wrist,wrist+3.,y);
     }
-    // Clear only the footprint of the covered pieces. Keep the same studio
-    // background gradient and retain the original contact shadow under the sole.
-    float start=male?258.:252.;
-    float end=male?982.:990.;
-    bool inside=p.x>bounds.x+1. && p.x<bounds.y-1.;
-    float clear=inside?smoothstep(start,start+12.,y)*(1.-smoothstep(end-2.,end+2.,y)):0.;
-    if(male && y>=246. && y<285. && abs(x)<99.)
+    float start=man?258.:252.;
+    float clear=smoothstep(start,start+12.,y);
+    if(man && y>=246. && y<285. && abs(x)<99.)
         clear=max(clear,smoothstep(.82,.92,src.b)*(1.-smoothstep(.08,.14,src.r-src.b)));
-    float span=side?83.:(y<595.?132.:90.);
-    if(y>920.) span=side?91.:84.;
-    clear*=1.-smoothstep(span-10.,span,abs(x));
-    float a=cloth.a+clear*(1.-cloth.a);
-    if(a<.001) discard;
-    float t=clamp((p.x-bounds.x)/(bounds.y-bounds.x),0.,1.);
-    vec3 bg=mix(texture(sheet,vec2(bounds.x+4.,y)/atlas).rgb,
-                texture(sheet,vec2(bounds.y-4.,y)/atlas).rgb,t);
-    if (y>932.) {
-        vec3 ground=mix(texture(sheet,vec2(bounds.x+4.,935.)/atlas).rgb,
-                        texture(sheet,vec2(bounds.y-4.,935.)/atlas).rgb,t);
-        float d=side?abs(x+18.):abs(abs(x)-(male?39.:34.));
-        float shadow=exp(-pow(abs(y-end+2.)/8.,2.)-pow(d/(side?64.:34.),2.));
-        bg=mix(bg,ground*(1.-.16*shadow),smoothstep(932.,956.,y));
-    }
+    return vec2(clear,max(hair,hands));
+}
+
+""";
+
+    private const string Composite="""
+shader_type canvas_item;
+render_mode unshaded;
+uniform sampler2D sheet : filter_linear_mipmap, repeat_disable;
+uniform int column;
+uniform bool male;
+uniform float origin;
+""" + Occlusion + """
+
+void fragment() {
+    vec2 p=UV*vec2(1080.,924.)+vec2(origin-180.-360.*float(column),80.);
+    float x=p.x-origin;
+    float y=p.y;
+    bool back=column==2;
+    vec2 atlas=vec2(2336.,1056.);
+    vec3 src=texture(sheet,p/atlas).rgb;
+    vec4 cloth=texture(TEXTURE,UV);
+
+    if(cloth.a<.001) discard;
+    float foreground=occlusion(p,src,column,male).y;
     if(!male && back && abs(x)<40. && y<375.) {
         float contact=1.-smoothstep(.40,.82,texture(sheet,(p-vec2(2.,3.))/atlas).r);
         cloth.rgb*=1.-.16*contact;
     }
-    vec3 visible=(cloth.rgb*cloth.a+bg*clear*(1.-cloth.a))/a;
-    COLOR=vec4(visible,a*(1.-max(hair,hands)));
+    COLOR=vec4(cloth.rgb,cloth.a*(1.-foreground));
 }
 """;
 }

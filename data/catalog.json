@@ -10,7 +10,7 @@
       "scenes": ["通勤", "约会"],
       "tone": "light",
       "model": "knit",
-      "roles": ["female", "male"]
+      "roles": ["female"]
     },
     {
       "id": "navy",
@@ -20,7 +20,7 @@
       "scenes": ["休闲", "通勤"],
       "tone": "dark",
       "model": "stripe",
-      "roles": ["female", "male"]
+      "roles": ["female"]
     },
     {
       "id": "berry",
@@ -30,7 +30,7 @@
       "scenes": ["约会", "通勤"],
       "tone": "accent",
       "model": "cardigan",
-      "roles": ["female", "male"]
+      "roles": ["female"]
     },
     {
       "id": "sage",
@@ -40,7 +40,7 @@
       "scenes": ["休闲", "约会"],
       "tone": "soft",
       "model": "sweat",
-      "roles": ["female", "male"]
+      "roles": ["female"]
     },
     {
       "id": "ink",
@@ -54,7 +54,7 @@
       ],
       "tone": "dark",
       "model": "straight",
-      "roles": ["female", "male"]
+      "roles": ["female"]
     },
     {
       "id": "jeans",
@@ -64,7 +64,7 @@
       "scenes": ["休闲", "约会"],
       "tone": "soft",
       "model": "denim",
-      "roles": ["female", "male"]
+      "roles": ["female"]
     },
     {
       "id": "sand",
@@ -74,7 +74,7 @@
       "scenes": ["通勤", "休闲"],
       "tone": "light",
       "model": "wide",
-      "roles": ["female", "male"]
+      "roles": ["female"]
     },
     {
       "id": "cocoa",
@@ -84,7 +84,7 @@
       "scenes": ["约会", "通勤"],
       "tone": "dark",
       "model": "dress",
-      "roles": ["female", "male"]
+      "roles": ["female"]
     },
     {
       "id": "loafer",
@@ -94,7 +94,7 @@
       "scenes": ["通勤", "约会"],
       "tone": "dark",
       "model": "loafer",
-      "roles": ["female", "male"]
+      "roles": ["female"]
     },
     {
       "id": "trainer",
@@ -104,7 +104,7 @@
       "scenes": ["休闲", "通勤"],
       "tone": "light",
       "model": "trainer",
-      "roles": ["female", "male"]
+      "roles": ["female"]
     },
     {
       "id": "boot",
@@ -114,7 +114,7 @@
       "scenes": ["约会", "休闲"],
       "tone": "dark",
       "model": "boot",
-      "roles": ["female", "male"]
+      "roles": ["female"]
     },
     {
       "id": "chain",
@@ -124,7 +124,7 @@
       "scenes": ["约会", "通勤"],
       "tone": "accent",
       "model": "chain",
-      "roles": ["female", "male"]
+      "roles": ["female"]
     },
     {
       "id": "watch",
@@ -134,7 +134,7 @@
       "scenes": ["通勤", "休闲"],
       "tone": "dark",
       "model": "watch",
-      "roles": ["female", "male"]
+      "roles": ["female"]
     },
     {
       "id": "bag",
@@ -144,7 +144,147 @@
       "scenes": ["休闲", "约会"],
       "tone": "accent",
       "model": "bag",
-      "roles": ["female", "male"]
+      "roles": ["female"]
+    },
+    {
+      "id": "m_oxford",
+      "name": "雾蓝牛津衬衫",
+      "slot": "top",
+      "color": "a3bed5",
+      "scenes": ["通勤", "约会"],
+      "tone": "soft",
+      "model": "m_oxford",
+      "roles": ["male"]
+    },
+    {
+      "id": "m_halfzip",
+      "name": "燕麦半拉链卫衣",
+      "slot": "top",
+      "color": "d8c7ab",
+      "scenes": ["休闲", "通勤"],
+      "tone": "light",
+      "model": "m_halfzip",
+      "roles": ["male"]
+    },
+    {
+      "id": "m_jacket",
+      "name": "藏青工装夹克",
+      "slot": "top",
+      "color": "35465b",
+      "scenes": ["休闲", "约会"],
+      "tone": "dark",
+      "model": "m_jacket",
+      "roles": ["male"]
+    },
+    {
+      "id": "m_polo",
+      "name": "松绿针织 Polo 衫",
+      "slot": "top",
+      "color": "436359",
+      "scenes": ["约会", "通勤", "休闲"],
+      "tone": "dark",
+      "model": "m_polo",
+      "roles": ["male"]
+    },
+    {
+      "id": "m_suit",
+      "name": "深灰压线西裤",
+      "slot": "bottom",
+      "color": "484d56",
+      "scenes": ["通勤", "约会"],
+      "tone": "dark",
+      "model": "m_suit",
+      "roles": ["male"]
+    },
+    {
+      "id": "m_chinos",
+      "name": "卡其斜纹休闲裤",
+      "slot": "bottom",
+      "color": "b79874",
+      "scenes": ["通勤", "休闲", "约会"],
+      "tone": "light",
+      "model": "m_chinos",
+      "roles": ["male"]
+    },
+    {
+      "id": "m_cargo",
+      "name": "橄榄绿工装裤",
+      "slot": "bottom",
+      "color": "777b61",
+      "scenes": ["休闲"],
+      "tone": "soft",
+      "model": "m_cargo",
+      "roles": ["male"]
+    },
+    {
+      "id": "m_denim",
+      "name": "靛蓝原色牛仔裤",
+      "slot": "bottom",
+      "color": "415d79",
+      "scenes": ["约会", "休闲", "通勤"],
+      "tone": "dark",
+      "model": "m_denim",
+      "roles": ["male"]
+    },
+    {
+      "id": "m_derby",
+      "name": "黑色系带德比鞋",
+      "slot": "shoes",
+      "color": "322f32",
+      "scenes": ["通勤", "约会"],
+      "tone": "dark",
+      "model": "m_derby",
+      "roles": ["male"]
+    },
+    {
+      "id": "m_runner",
+      "name": "灰白复古跑鞋",
+      "slot": "shoes",
+      "color": "aeb4be",
+      "scenes": ["休闲", "通勤"],
+      "tone": "light",
+      "model": "m_runner",
+      "roles": ["male"]
+    },
+    {
+      "id": "m_desert",
+      "name": "沙棕沙漠靴",
+      "slot": "shoes",
+      "color": "986b49",
+      "scenes": ["约会", "休闲"],
+      "tone": "soft",
+      "model": "m_desert",
+      "roles": ["male"]
+    },
+    {
+      "id": "m_watch",
+      "name": "银钢黑盘腕表",
+      "slot": "extra",
+      "color": "9da6b0",
+      "scenes": ["约会", "通勤"],
+      "tone": "light",
+      "model": "m_watch",
+      "roles": ["male"]
+    },
+    {
+      "id": "m_band",
+      "name": "黑色运动手环",
+      "slot": "extra",
+      "color": "292d32",
+      "scenes": ["休闲"],
+      "tone": "dark",
+      "model": "m_band",
+      "roles": ["male"]
+    },
+    {
+      "id": "m_workbag",
+      "name": "胡桃棕公文包",
+      "slot": "extra",
+      "color": "80513d",
+      "scenes": ["通勤", "约会"],
+      "tone": "dark",
+      "model": "m_workbag",
+      "roles": ["male"]
     }
   ]
 }

@@ -21,16 +21,15 @@ public partial class Studio
             }
             DirAccess.MakeDirRecursiveAbsolute("res://.tools");
             CheckSettings();
+            CheckPhotoInput();
             int count = 0;
-            void CheckPortraits(string model, bool comparison=false)
+            void CheckPortraits(string model,int i)
             {
                 if(DisplayServer.GetName()=="headless") return;
-                string phase=comparison?"-compare":"";
+                string phase=i==0?"":i==1?"-side":"-back";
                 using var before=Image.LoadFromFile($"res://.tools/{model}{phase}-top.png");
                 using var after=Image.LoadFromFile($"res://.tools/{model}{phase}-chain.png");
                 if(before.GetSize()!=after.GetSize()) throw new Exception("Viewport changed during fitting");
-                int views=comparison?3:1;
-                for(int i=0;i<views;i++)
                 {
                     // Reference head, chin and upper neck, excluding the new collar.
                     var area=room.PortraitHead(i);
@@ -39,17 +38,36 @@ public partial class Studio
                     if(!original.GetData().SequenceEqual(wearing.GetData()))
                         throw new Exception($"Portrait changed during fitting: {model} view {i}");
                 }
-                GD.Print($"Portrait pixels unchanged: {model}, {views} view(s)");
+                GD.Print($"Portrait pixels unchanged: {model}, direction {i}");
             }
             void CheckFront()
             {
-                if(!room.FrontView || room.VisibleModels!=1 || !room.ShowReference ||
-                    room.RotationAngle!=0 || room.ZoomFactor!=1 || cards.Count(c=>c.Visible)!=1)
+                if(room.FixedView!=0 || room.VisibleModels!=1 || !room.ShowReference ||
+                    room.RotationAngle!=0 || room.ZoomFactor!=1 || !directions[0].ButtonPressed)
                     throw new Exception("Expected one front-facing model at default zoom");
+            }
+            void ClickView(int index)
+            {
+                if(DisplayServer.GetName()=="headless") room.SelectView(index);
+                else
+                {
+                    var b=directions[index];
+                    var p=b.GlobalPosition+b.Size/2;
+                    GetViewport().PushInput(new InputEventMouseMotion { Position=p,GlobalPosition=p },true);
+                    foreach(bool down in new[]{true,false})
+                        GetViewport().PushInput(new InputEventMouseButton {
+                            Position=p, GlobalPosition=p, ButtonIndex=MouseButton.Left,Pressed=down,
+                            ButtonMask=down?MouseButtonMask.Left:0
+                        },true);
+                }
+                if(room.FixedView!=index || room.VisibleModels!=1 || !room.ShowReference ||
+                    !directions[index].ButtonPressed || directions.Count(b=>b.ButtonPressed)!=1)
+                    throw new Exception($"Direction switch failed {index}, selected {room.FixedView}, visible {room.VisibleModels}, pressed={directions[index].ButtonPressed}");
             }
             void Drag(float dx)
             {
                 var pos=room.GlobalPosition+room.Size/2;
+                GetViewport().PushInput(new InputEventMouseMotion { Position=pos,GlobalPosition=pos },true);
                 GetViewport().PushInput(new InputEventMouseButton {
                     Position=pos,GlobalPosition=pos,ButtonIndex=MouseButton.Left,Pressed=true
                 },true);
@@ -63,6 +81,14 @@ public partial class Studio
             }
             await Snapshot("initial");
             CheckFront();
+            var female=catalog.For("female").ToArray();
+            var male=catalog.For("male").ToArray();
+            if(female.Intersect(male).Any() || female.Select(p=>p.Model).Intersect(male.Select(p=>p.Model)).Any())
+                throw new Exception("Male and female inventory overlap");
+            foreach(var item in catalog.Items.Where(p=>p.Slot is "top" or "bottom"))
+                if(Catalog.Recommend(item,catalog.Items).SelectMany(l=>l.Pieces)
+                    .Any(p=>!p.Roles.SequenceEqual(item.Roles)))
+                    throw new Exception("Mixed wardrobe recommendation");
             if(DisplayServer.GetName()!="headless")
             {
                 var cardCenter = wardrobe.GlobalPosition + new Vector2(168,225);
@@ -80,9 +106,10 @@ public partial class Studio
                 if(anchor?.Id!="ivory") throw new Exception("Wardrobe click failed");
                 await Snapshot("selected");
                 var center = room.GlobalPosition+room.Size/2;
-                GetViewport().PushInput(new InputEventMouseButton {
-                    Position=center, GlobalPosition=center, ButtonIndex=MouseButton.WheelUp, Pressed=true
-                },true);
+                foreach(bool down in new[]{true,false})
+                    GetViewport().PushInput(new InputEventMouseButton {
+                        Position=center, GlobalPosition=center, ButtonIndex=MouseButton.WheelUp, Pressed=down
+                    },true);
                 var startAngle = room.RotationAngle;
                 GetViewport().PushInput(new InputEventMouseButton {
                     Position=center, GlobalPosition=center, ButtonIndex=MouseButton.Left, Pressed=true
@@ -99,6 +126,7 @@ public partial class Studio
                 OpenSettings();
                 await Snapshot("settings");
                 CloseDialog();
+                await ToSignal(GetTree(),SceneTree.SignalName.ProcessFrame);
             }
             foreach(string target in catalog.Roles)
             {
@@ -114,8 +142,17 @@ public partial class Studio
                     Drag(-80);
                     if(room.ShowReference) throw new Exception("Reference overlay in free view");
                     room.ResetView();
-                    room.Compare();
-                    await Snapshot(role+"-compare-top");
+                    ClickView(1);
+                    await Snapshot(role+"-side-top");
+                    float eighth=Mathf.Min(room.Size.X*.9f,700)/8;
+                    Drag(eighth);
+                    if(!Mathf.IsEqualApprox(room.RotationAngle,-Mathf.Pi/4) || directions.Any(b=>b.ButtonPressed))
+                        throw new Exception("Drag did not start from side");
+                    ClickView(2);
+                    await Snapshot(role+"-back-top");
+                    Drag(-eighth);
+                    if(!Mathf.IsEqualApprox(room.RotationAngle,3*Mathf.Pi/4) || directions.Any(b=>b.ButtonPressed))
+                        throw new Exception("Drag did not start from back");
                     room.ResetView();
                     room.Zoom(3.6f,0);
                     await Snapshot(role+"-detail");
@@ -140,17 +177,20 @@ public partial class Studio
                 foreach(var piece in catalog.For(role).Where(p=>p.Slot is "top" or "bottom"))
                 {
                     await SelectPiece(piece);
-                    if(piece.Id=="berry")
+                    if(piece.Id is "berry" or "m_oxford")
                     {
                         await Snapshot(role+"-chain");
                         CheckFront();
-                        CheckPortraits(role);
-                        room.Compare();
-                        if(room.VisibleModels!=3 || worn==null || !room.MatchesClothing(worn,role))
-                            throw new Exception("Manual comparison failed");
-                        await Snapshot(role+"-compare-chain");
-                        CheckPortraits(role,true);
-                        room.ResetView();
+                        CheckPortraits(role,0);
+                        for(int i=1;i<=2;i++)
+                        {
+                            ClickView(i);
+                            if(worn==null || !room.MatchesClothing(worn,role) ||
+                                !bodyIds.SequenceEqual(room.BodyIds())) throw new Exception("Lost clothing");
+                            await Snapshot(role+(i==1?"-side-chain":"-back-chain"));
+                            CheckPortraits(role,i);
+                        }
+                        ClickView(0);
                         if(DisplayServer.GetName()!="headless")
                         {
                             float step=-Mathf.Min(room.Size.X*.9f,700)/4;
@@ -177,11 +217,14 @@ public partial class Studio
                     }
                     if(piece.Id=="navy") await Snapshot(role+"-stripe");
                     if(piece.Id=="sand") await Snapshot(role+"-wide");
+                    if(role=="male") await Snapshot(piece.Id);
                     if (looks.Count is <1 or >3 || worn!=looks[0] || looks.Any(l=>!l.Pieces.Contains(piece)))
                         throw new Exception("Invalid recommendation "+piece.Name);
                     foreach(var look in looks.ToArray())
                     {
                         await Switch(look);
+                        if(look.Pieces.Any(p=>!catalog.For(role).Contains(p)))
+                            throw new Exception("Recommendation outside the active wardrobe");
                         if(!room.MatchesClothing(look,role) || !bodyIds.SequenceEqual(room.BodyIds()) ||
                             !room.HasOutfit(role,look.Pieces.Select(p=>p.Model).Prepend("person").ToArray()))
                             throw new Exception($"Unexpected clothing: {role}/{piece.Id}/{look.Scene} ref={room.ShowReference} layers={room.MatchesClothing(look,role)} same={bodyIds.SequenceEqual(room.BodyIds())} loaded={worn==look}");
@@ -197,9 +240,9 @@ public partial class Studio
                 var shoes=inventory.Where(p=>p.Slot=="shoes").ToArray();
                 if(DisplayServer.GetName()!="headless")
                 {
-                    room.Inspect(2);
+                    ClickView(2);
                     await SelectPiece(tops[3]);
-                    if (room.ThreeViews || !bodyIds.SequenceEqual(room.BodyIds()) ||
+                    if (room.FixedView!=2 || !bodyIds.SequenceEqual(room.BodyIds()) ||
                         room.RotationAngle!=Mathf.Pi) throw new Exception("Free view moved during fitting");
                     await Snapshot(role+"-worn-back");
                     room.ResetView();
@@ -230,6 +273,39 @@ public partial class Studio
                     throw new Exception("Default outfit restoration failed");
                 if (anchor!=null || worn!=null || looks.Count!=0) throw new Exception("Reset failed");
             }
+            foreach(var target in new[]{"female","male","female"})
+            {
+                if(DisplayServer.GetName()=="headless") await Reset(target);
+                else
+                {
+                    var button=roles.GetChildren().OfType<Button>().ElementAt(target=="male"?1:0);
+                    var center=button.GlobalPosition+button.Size/2;
+                    GetViewport().PushInput(new InputEventMouseMotion { Position=center,GlobalPosition=center },true);
+                    foreach(bool down in new[]{true,false})
+                        GetViewport().PushInput(new InputEventMouseButton {
+                            Position=center,GlobalPosition=center,ButtonIndex=MouseButton.Left,Pressed=down,
+                            ButtonMask=down?MouseButtonMask.Left:0
+                        },true);
+                    await ToSignal(GetTree(),SceneTree.SignalName.ProcessFrame);
+                    while(loading) await ToSignal(GetTree(),SceneTree.SignalName.ProcessFrame);
+                }
+                if(role!=target || category!="top" || anchor!=null || worn!=null || looks.Count!=0 ||
+                    !room.LayersHidden || !room.HasOutfit(role,"person","feet","base_top","base_bottom"))
+                    throw new Exception("Previous wardrobe survived role switch");
+                var owned=target=="male"?male:female;
+                var foreign=target=="male"?female:male;
+                var labels=wardrobe.FindChildren("*","Label",true,false).OfType<Label>().Select(l=>l.Text).ToArray();
+                if(owned.Where(p=>p.Slot=="top").Any(p=>!labels.Contains(p.Name)) ||
+                    foreign.Any(p=>labels.Contains(p.Name)))
+                    throw new Exception("Wardrobe cards did not switch with the model");
+                await SelectPiece(owned.First(p=>p.Slot=="top"));
+                var wrong=Catalog.Recommend(foreign.First(p=>p.Slot=="top"),foreign)[0];
+                if(worn==null || await room.Wear(target,wrong) || !room.MatchesClothing(worn,target) ||
+                   worn.Pieces.Any(p=>!owned.Contains(p))) throw new Exception("Wrong role on try-on");
+            }
+            await Reset(role);
+            await CheckSavedLooks(Snapshot);
+            GD.Print($"Separate wardrobes OK: female={female.Length}, male={male.Length}");
             GD.Print($"Outfits tested: {count}");
             if(OS.GetCmdlineUserArgs().Contains("--benchmark-studio")) await Benchmark();
             if(OS.GetCmdlineUserArgs().Contains("--endurance")) await Endurance();
@@ -243,6 +319,88 @@ public partial class Studio
         }
     }
 
+    private static void CheckPhotoInput()
+    {
+        using var photo=WardrobePhoto.Read(ProjectSettings.GlobalizePath("res://previews/female/knit.webp"));
+        using var original=photo.GetRegion(new Rect2I(0,0,240,360));
+        var bytes=original.SavePngToBuffer();
+        using var png=WardrobePhoto.Decode(bytes);
+        if(png.GetSize()!=original.GetSize()) throw new Exception("PNG size mismatch");
+        bytes[16]=127;
+        try { using var huge=WardrobePhoto.Decode(bytes); throw new Exception("Unsafe PNG accepted"); }
+        catch(System.IO.InvalidDataException) { }
+        try { using var broken=WardrobePhoto.Decode(new byte[80]); throw new Exception("Invalid photo accepted"); }
+        catch(System.IO.InvalidDataException) { }
+        var jpeg=original.SaveJpgToBuffer();
+        byte[] exif=[255,225,0,34,69,120,105,102,0,0,73,73,42,0,8,0,0,0,1,0,18,1,3,0,1,0,0,0,6,0,0,0,0,0,0,0];
+        using var rotated=WardrobePhoto.Decode([..jpeg[..2],..exif,..jpeg[2..]]);
+        if(rotated.GetSize()!=new Vector2I(360,240)) throw new Exception("JPEG rotation failed");
+        GD.Print("Photo input bounds, WebP, PNG, JPEG and EXIF rotation OK");
+    }
+
+    private async Task CheckSavedLooks(Func<string,Task> snapshot)
+    {
+        var original=closet;
+        var folder=System.IO.Directory.CreateTempSubdirectory("FittingStudioLooks-");
+        try
+        {
+            closet=new PersonalCloset(folder.FullName);
+            closet.Load();
+            foreach(string target in catalog.Roles)
+            {
+                await Reset(target);
+                var pieces=catalog.For(role).ToArray();
+                await SelectPiece(pieces.First(p=>p.Slot=="top"));
+                var first=worn!;
+                int count=closet.Outfits.Count;
+                SaveLookDialog();
+                CloseDialog();
+                if(closet.Outfits.Count!=count) throw new Exception("Saved without confirmation");
+                SaveLookDialog();
+                modal!.FindChildren("*","Button",true,false).OfType<Button>().Single(b=>b.Text=="保存")
+                    .EmitSignal(BaseButton.SignalName.Pressed);
+                if(closet.Outfits.Count!=count+1) throw new Exception("Recommended outfit not saved");
+                ToggleManual();
+                foreach(string slot in categories)
+                {
+                    var old=worn!;
+                    var next=pieces.First(p=>p.Slot==slot && !old.Pieces.Contains(p));
+                    await ReplacePiece(next);
+                    if(!worn!.Pieces.Contains(next) ||
+                        !old.Pieces.Where(p=>p.Slot!=slot).SequenceEqual(worn.Pieces.Where(p=>p.Slot!=slot)))
+                        throw new Exception("Manual swap affected another slot");
+                }
+                await snapshot("custom-"+role);
+                var custom=worn!;
+                if(closet.Outfits.Count!=count+1) throw new Exception("Autosaved outfit");
+                closet.SaveOutfit(role,"我的搭配",custom);
+                closet=new PersonalCloset(folder.FullName);
+                closet.Load();
+                var mine=closet.Outfits.Where(s=>s.Role==role).ToArray();
+                if(mine.Length!=2 || mine[0].Resolve(catalog)!=custom || mine[1].Resolve(catalog)!=first)
+                    throw new Exception("Saved outfit mismatch");
+                await Reset(role);
+                MyOutfits();
+                await snapshot("saved-"+role);
+                var row=modal!.FindChildren("*","Button",true,false).OfType<Button>().First(b=>b.Text=="");
+                row.EmitSignal(BaseButton.SignalName.Pressed);
+                while(loading) await ToSignal(GetTree(),SceneTree.SignalName.ProcessFrame);
+                if(worn!=custom || !manual) throw new Exception("Rewear failed");
+                closet.RemoveOutfit(mine[0]);
+                closet.Load();
+                if(closet.Outfits.Count!=count+1) throw new Exception("Remove saved outfit failed");
+            }
+            await Reset("female");
+            GD.Print("Manual swaps, explicit saves and rewear OK");
+        }
+        finally
+        {
+            closet=original;
+            System.IO.File.Delete(System.IO.Path.Combine(folder.FullName,"outfits-v1.json"));
+            if(folder.GetFileSystemInfos().Length==0) folder.Delete();
+        }
+    }
+
     private async Task Turnaround()
     {
         var sheet=Put(this,new SubViewport {
@@ -253,11 +411,10 @@ public partial class Studio
         for(int i=0;i<3;i++)
         {
             Place(page,new TextureRect {
-                Texture=shadows[i].Texture,ExpandMode=TextureRect.ExpandModeEnum.IgnoreSize
+                Texture=shadow.Texture,ExpandMode=TextureRect.ExpandModeEnum.IgnoreSize
             },i*640+140,1268,360,50);
         }
         Place(page,model,0,90,1920,1240);
-        model.Compare();
         model.Quality(false);
         if(!await model.Wear(role,null)) throw new Exception("Turnaround failed");
         sheet.RenderTargetUpdateMode=SubViewport.UpdateMode.Always;

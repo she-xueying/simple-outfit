@@ -48,7 +48,8 @@ public record Catalog(int Version, string[] Roles, Piece[] Items)
         var candidates = new List<(Look Look, Piece Match, int Score)>();
         foreach (var scene in anchor.Scenes)
         {
-            var options = available.Where(p => p.Scenes.Contains(scene)).ToArray();
+            var options = available.Where(p => p.Scenes.Contains(scene) &&
+                p.Roles.Intersect(anchor.Roles).Any()).ToArray();
             foreach (var match in options.Where(p => p.Slot == other))
             {
                 Piece top = other == "top" ? match : anchor;
