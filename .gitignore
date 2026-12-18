@@ -1,0 +1,8 @@
+.godot/
+.tools/
+build/
+*.user
+**/bin/
+**/obj/
+*.pfx
+*.p12

@@ -1,0 +1,150 @@
+{
+  "version": 1,
+  "roles": ["female", "male"],
+  "items": [
+    {
+      "id": "ivory",
+      "name": "象牙白针织衫",
+      "slot": "top",
+      "color": "f3eade",
+      "scenes": ["通勤", "约会"],
+      "tone": "light",
+      "model": "knit",
+      "roles": ["female", "male"]
+    },
+    {
+      "id": "navy",
+      "name": "海军蓝条纹衫",
+      "slot": "top",
+      "color": "293849",
+      "scenes": ["休闲", "通勤"],
+      "tone": "dark",
+      "model": "stripe",
+      "roles": ["female", "male"]
+    },
+    {
+      "id": "berry",
+      "name": "莓果红开衫",
+      "slot": "top",
+      "color": "944154",
+      "scenes": ["约会", "通勤"],
+      "tone": "accent",
+      "model": "cardigan",
+      "roles": ["female", "male"]
+    },
+    {
+      "id": "sage",
+      "name": "鼠尾草绿卫衣",
+      "slot": "top",
+      "color": "95a797",
+      "scenes": ["休闲", "约会"],
+      "tone": "soft",
+      "model": "sweat",
+      "roles": ["female", "male"]
+    },
+    {
+      "id": "ink",
+      "name": "炭黑直筒裤",
+      "slot": "bottom",
+      "color": "30323a",
+      "scenes": [
+        "通勤",
+        "休闲",
+        "约会"
+      ],
+      "tone": "dark",
+      "model": "straight",
+      "roles": ["female", "male"]
+    },
+    {
+      "id": "jeans",
+      "name": "水洗蓝牛仔裤",
+      "slot": "bottom",
+      "color": "6685a4",
+      "scenes": ["休闲", "约会"],
+      "tone": "soft",
+      "model": "denim",
+      "roles": ["female", "male"]
+    },
+    {
+      "id": "sand",
+      "name": "燕麦阔腿裤",
+      "slot": "bottom",
+      "color": "d6c6ad",
+      "scenes": ["通勤", "休闲"],
+      "tone": "light",
+      "model": "wide",
+      "roles": ["female", "male"]
+    },
+    {
+      "id": "cocoa",
+      "name": "可可棕西裤",
+      "slot": "bottom",
+      "color": "755449",
+      "scenes": ["约会", "通勤"],
+      "tone": "dark",
+      "model": "dress",
+      "roles": ["female", "male"]
+    },
+    {
+      "id": "loafer",
+      "name": "黑色乐福鞋",
+      "slot": "shoes",
+      "color": "28242a",
+      "scenes": ["通勤", "约会"],
+      "tone": "dark",
+      "model": "loafer",
+      "roles": ["female", "male"]
+    },
+    {
+      "id": "trainer",
+      "name": "奶白运动鞋",
+      "slot": "shoes",
+      "color": "f8f4ec",
+      "scenes": ["休闲", "通勤"],
+      "tone": "light",
+      "model": "trainer",
+      "roles": ["female", "male"]
+    },
+    {
+      "id": "boot",
+      "name": "咖色短靴",
+      "slot": "shoes",
+      "color": "684636",
+      "scenes": ["约会", "休闲"],
+      "tone": "dark",
+      "model": "boot",
+      "roles": ["female", "male"]
+    },
+    {
+      "id": "chain",
+      "name": "金色吊坠",
+      "slot": "extra",
+      "color": "c39448",
+      "scenes": ["约会", "通勤"],
+      "tone": "accent",
+      "model": "chain",
+      "roles": ["female", "male"]
+    },
+    {
+      "id": "watch",
+      "name": "皮带腕表",
+      "slot": "extra",
+      "color": "754e39",
+      "scenes": ["通勤", "休闲"],
+      "tone": "dark",
+      "model": "watch",
+      "roles": ["female", "male"]
+    },
+    {
+      "id": "bag",
+      "name": "焦糖手提包",
+      "slot": "extra",
+      "color": "ad6e45",
+      "scenes": ["休闲", "约会"],
+      "tone": "accent",
+      "model": "bag",
+      "roles": ["female", "male"]
+    }
+  ]
+}
