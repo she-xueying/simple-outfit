@@ -6,11 +6,43 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 
 public record Piece(string Id, string Name, string Slot, string Color, string[] Scenes,
-                    string Tone, string Model, string[] Roles);
-
-public record Look(string Scene, Piece Top, Piece Bottom, Piece Shoes, Piece? Extra)
+                    string Tone, string Model, string[] Roles,string? Part=null,int Set=0,string? Art=null)
 {
-    public IEnumerable<Piece> Pieces => new[] { Top, Bottom, Shoes, Extra }.OfType<Piece>();
+    public string Position=>Part??(Model switch {
+        "chain"=>"neck", "watch" or "m_watch" or "m_band"=>"wrist",
+        "bag" or "m_workbag"=>"bag", _=>Slot
+    });
+}
+
+public record Look(string Scene, Piece Top, Piece Bottom, Piece Shoes,
+    Piece? Outer=null, Piece? Socks=null, Piece? Hat=null, Piece? Neck=null,
+    Piece? Chest=null, Piece? Bag=null, Piece? Wrist=null)
+{
+    // Keep the first three render slots stable for the fitting pass and old saves.
+    public IEnumerable<Piece> Pieces => new[] { Top, Bottom, Shoes, Outer, Socks, Hat, Neck, Chest, Bag, Wrist }.OfType<Piece>();
+    public IEnumerable<Piece> Display => new[] { Outer, Top, Bottom, Shoes, Socks, Hat, Neck, Chest, Bag, Wrist }.OfType<Piece>();
+    public Piece? Extra=>Pieces.FirstOrDefault(p=>p.Slot=="extra");
+
+    public Look Change(string position, Piece? p)=>position switch {
+        "top" when p!=null => this with { Top=p,Outer=p.Set==0?null:Outer },
+        "bottom" when p!=null => this with { Bottom=p },
+        "shoes" when p!=null => this with { Shoes=p },
+        "outer" => this with { Outer=p }, "socks"=>this with { Socks=p },
+        "hat"=>this with { Hat=p }, "neck"=>this with { Neck=p },
+        "chest"=>this with { Chest=p }, "bag"=>this with { Bag=p },
+        "wrist"=>this with { Wrist=p }, _=>throw new InvalidDataException("无效的单品位置")
+    };
+
+    public static Look? Assemble(string scene,IEnumerable<Piece> pieces)
+    {
+        var all=pieces.ToArray();
+        if(all.Select(p=>p.Position).Distinct().Count()!=all.Length) return null;
+        Piece? Find(string part)=>all.FirstOrDefault(p=>p.Position==part);
+        if(Find("top") is not Piece top || Find("bottom") is not Piece bottom ||
+           Find("shoes") is not Piece shoes || (Find("outer")!=null && top.Set==0)) return null;
+        return new Look(scene,top,bottom,shoes,Find("outer"),Find("socks"),Find("hat"),
+            Find("neck"),Find("chest"),Find("bag"),Find("wrist"));
+    }
 }
 
 public record Catalog(int Version, string[] Roles, Piece[] Items)
@@ -30,6 +62,8 @@ public record Catalog(int Version, string[] Roles, Piece[] Items)
                 !Regex.IsMatch(p.Model??"", @"^[a-z0-9_]+\z") ||
                 !Regex.IsMatch(p.Color??"", @"^[a-f0-9]{6}\z") ||
                 p.Slot is not ("top" or "bottom" or "shoes" or "extra") ||
+                (p.Art!=null && !Regex.IsMatch(p.Art,@"^[0-9]{2}_[a-z]+\.png\z")) ||
+                (p.Set>0 && (p.Art==null || p.Position is not ("outer" or "top" or "bottom" or "shoes" or "socks" or "hat" or "neck" or "wrist" or "chest" or "bag"))) ||
                 p.Roles is not { Length: > 0 } || p.Roles.Except(catalog.Roles).Any() ||
                 p.Scenes is not { Length: > 0 } || p.Scenes.Any(string.IsNullOrWhiteSpace) ||
                 string.IsNullOrWhiteSpace(p.Tone) || string.IsNullOrWhiteSpace(p.Name))
@@ -43,12 +77,18 @@ public record Catalog(int Version, string[] Roles, Piece[] Items)
     // Keep one result per complementary garment and favor different scenes.
     public static List<Look> Recommend(Piece anchor, IReadOnlyCollection<Piece> available)
     {
-        if (!available.Contains(anchor) || anchor.Slot is not ("top" or "bottom")) return [];
+        if (!available.Contains(anchor)) return [];
+        if(anchor.Set>0)
+        {
+            var original=Look.Assemble("原图",available.Where(p=>p.Set==anchor.Set && p.Roles.Intersect(anchor.Roles).Any()));
+            return original==null?[]:[original];
+        }
+        if (anchor.Slot is not ("top" or "bottom")) return [];
         string other = anchor.Slot == "top" ? "bottom" : "top";
         var candidates = new List<(Look Look, Piece Match, int Score)>();
         foreach (var scene in anchor.Scenes)
         {
-            var options = available.Where(p => p.Scenes.Contains(scene) &&
+            var options = available.Where(p => p.Set==0 && p.Scenes.Contains(scene) &&
                 p.Roles.Intersect(anchor.Roles).Any()).ToArray();
             foreach (var match in options.Where(p => p.Slot == other))
             {
@@ -62,7 +102,8 @@ public record Catalog(int Version, string[] Roles, Piece[] Items)
                     .OrderByDescending(p => p.Scenes[0] == scene).FirstOrDefault();
                 int score = (match.Scenes[0] == scene ? 3 : 0) +
                     (match.Tone != anchor.Tone ? 2 : 0) + (anchor.Scenes[0] == scene ? 1 : 0);
-                candidates.Add((new Look(scene, top, bottom, shoes, extra), match, score));
+                var look=new Look(scene,top,bottom,shoes);
+                candidates.Add((extra==null?look:look.Change(extra.Position,extra), match, score));
             }
         }
         var result = new List<Look>();

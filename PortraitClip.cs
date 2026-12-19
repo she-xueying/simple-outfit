@@ -108,6 +108,7 @@ uniform vec4 frame;
 uniform bool male;
 uniform int column;
 uniform bool dressed;
+uniform bool skirt;
 """ + GarmentPass.Occlusion + """
 void fragment() {
     vec2 p=UV*vec2(2336.,1056.);
@@ -120,7 +121,8 @@ void fragment() {
     if(p.y<935.) mask=max(mask,skin);
     if(p.y<365.) mask=max(mask,hair);
     if(p.y>245. && p.y<(male?979.:986.)) mask=max(mask,white);
-    if(dressed) {
+    // The lower leg stays in the original portrait between the hem and shoe.
+    if(dressed && !(skirt && p.y>698. && p.y<929.)) {
         vec2 cut=occlusion(p,src,column,male);
         mask*=1.-cut.x*(1.-cut.y);
     }

@@ -201,6 +201,61 @@ public partial class DressingRoom : SubViewportContainer
         return sheets[role]=ImageTexture.CreateFromImage(data);
     }
 
+    // Free rotation shares the original, unmodified mesh. The extra pass belongs
+    // to the skirt and exposes only the part normally masked by trousers.
+    private readonly ShaderMaterial hemVisibility=new() { Shader=new Shader { Code="""
+        shader_type spatial;
+        render_mode cull_disabled;
+        varying float height;
+        void vertex() { height=VERTEX.y; }
+        void fragment() {
+            if(height > -2.96 || height < -7.12) discard;
+            ALBEDO=COLOR.rgb;
+            ROUGHNESS=1.;
+            SPECULAR=.16;
+        }
+        """ } };
+
+    // Reveal the existing body only where a shorter hem or sleeve needs it.
+    // The clipping material belongs to this outfit, never to the avatar.
+    private readonly Shader exposedSkin=new() { Code="""
+        shader_type spatial;
+        render_mode cull_disabled;
+        uniform float leg_start;
+        uniform float arm_start;
+        uniform bool cami;
+        varying vec3 pos;
+        void vertex() { pos=VERTEX; }
+        void fragment() {
+            float y=pos.y;
+            bool legs=y<leg_start && y> -7.21;
+            float x=abs(pos.x);
+            float edge=cami?mix(.91,1.10,smoothstep(0.,.68,3.62-y)):1.10;
+            bool arms=y<arm_start && y> -.02 && x>edge;
+            float collar=3.84+.16*smoothstep(0.,.68,x)-.59*smoothstep(.69,.96,x);
+            bool shoulders=cami && y>collar && y<4.74;
+            if(!(legs || arms || shoulders)) discard;
+            ALBEDO=COLOR.rgb;
+            ROUGHNESS=1.;
+            SPECULAR=.16;
+        }
+        """ };
+
+    private ShaderMaterial? Exposure(Look? look)
+    {
+        if(look==null) return null;
+        float leg=look.Bottom.Model switch { "ref_shorts"=>-2.25f, "ref_jog"=>-6.37f, _=>-10 };
+        float arm=(look.Outer??look.Top).Model switch {
+            "ref_varsity"=>1.18f, "ref_white" or "ref_grey"=>2.85f, "ref_tank"=>4.68f, _=>-10 };
+        bool cami=look.Top.Model=="ref_tank";
+        if(leg== -10 && arm== -10 && !cami) return null;
+        var mat=new ShaderMaterial { Shader=exposedSkin };
+        mat.SetShaderParameter("leg_start",leg);
+        mat.SetShaderParameter("arm_start",arm);
+        mat.SetShaderParameter("cami",cami);
+        return mat;
+    }
+
     public async Task<bool> Wear(string role, Look? look)
     {
         if(look!=null && look.Pieces.Any(p=>!p.Roles.Contains(role))) return false;
@@ -226,12 +281,18 @@ public partial class DressingRoom : SubViewportContainer
                     portraits[i].Material=clip;
                 }
             }
+        bool skirt=look?.Bottom.Model=="pleated";
         if(UseReferenceCards)
         {
             foreach(var portrait in portraits)
-                if(portrait.Material is ShaderMaterial clip) clip.SetShaderParameter("dressed",look!=null);
-            garments.SetLook(role,sheet,regions,models,look!=null);
+                if(portrait.Material is ShaderMaterial clip)
+                {
+                    clip.SetShaderParameter("dressed",look!=null);
+                    clip.SetShaderParameter("skirt",skirt);
+                }
         }
+        var exposure=Exposure(look);
+        Mesh? skin=null;
         // All three instances share the same packed mesh resources. Commit the complete
         // outfit in one frame, only after every part has loaded for this generation.
         foreach (var view in views)
@@ -255,8 +316,24 @@ public partial class DressingRoom : SubViewportContainer
                     material.SetShaderParameter("has_sheet",sheet!=null);
                 }
                 body.SetInstanceShaderParameter("wearing",look!=null);
+                skin=body.Mesh;
+            }
+            if(exposure!=null)
+                view.GetChild(1).AddChild(new MeshInstance3D { Mesh=skin, MaterialOverride=exposure });
+            if(skirt)
+            {
+                var person=view.GetChild(0);
+                var original=person as MeshInstance3D ??
+                    person.FindChildren("*","MeshInstance3D").OfType<MeshInstance3D>().Single();
+                var garment=view.GetChild<Node3D>(2);
+                garment.AddChild(new MeshInstance3D {
+                    Mesh=original.Mesh,MaterialOverride=hemVisibility,
+                    Transform=garment.GlobalTransform.AffineInverse()*original.GlobalTransform
+                });
             }
         }
+        if(UseReferenceCards)
+            garments.SetLook(role,sheet,regions,models,look,skin,exposure);
         currentRole=role;
         UpdateCamera();
         return true;

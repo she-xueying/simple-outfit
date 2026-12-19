@@ -64,10 +64,33 @@ void fragment() {
     mat.set_shader_parameter("male",role=="male")
     body.material_override = mat
 
+# Shared soft studio illumination in camera space for product and fitting views.
+# The garment's vertex colour carries dye, seam and contact shading only.
+func fabric_material() -> ShaderMaterial:
+    var cloth = ShaderMaterial.new()
+    cloth.shader = Shader.new()
+    cloth.shader.code = """
+shader_type spatial;
+render_mode unshaded, cull_disabled;
+void fragment() {
+    vec3 n = normalize(NORMAL);
+    if(n.z < 0.) n = -n;
+    float key = dot(n, normalize(vec3(-.52,.74,.85)));
+    float fill = dot(n, normalize(vec3(.72,.1,.45)));
+    float soft = .50 + .55*smoothstep(-.55,1.,key) + .16*smoothstep(-.35,1.,fill);
+    float edge = pow(clamp(1.-n.z,0.,1.),3.);
+    vec3 dye = COLOR.rgb;
+    ALBEDO = dye * vec3(1.,.987,.972) * soft + (.012+.032*dye)*edge;
+}
+"""
+    return cloth
+
 # Prebuild GLB assets as Godot scenes, keeping the same paths in editor and export builds.
 func _initialize() -> void:
     var clothes_only = OS.get_cmdline_user_args().has("--clothes-only")
+    var references = OS.get_cmdline_user_args().has("--references-only")
     var menswear = OS.get_cmdline_user_args().has("--menswear-only")
+    var catalog = JSON.parse_string(FileAccess.get_file_as_string("res://data/catalog.json"))
     var roles = DirAccess.get_directories_at("res://models")
     for role in roles:
         var folder = "res://models/" + role + "/"
@@ -76,9 +99,14 @@ func _initialize() -> void:
         for filename in DirAccess.get_files_at(folder):
             if filename.get_extension() != "glb":
                 continue
+            if references and not filename.begins_with("ref_"):
+                continue
             if menswear and (role != "male" or not filename.begins_with("m_")):
                 continue
             if clothes_only and filename.get_basename() in ["person","base_top","base_bottom","feet"]:
+                continue
+            var garment = catalog.items.any(func(item): return role in item.roles and item.model == filename.get_basename())
+            if clothes_only and not garment:
                 continue
             var doc = GLTFDocument.new()
             var state = GLTFState.new()
@@ -90,6 +118,10 @@ func _initialize() -> void:
             var root = doc.generate_scene(state)
             if root != null and filename == "person.glb":
                 fit_skin(root,role)
+            if root != null and garment:
+                var meshes = [root] if root is MeshInstance3D else root.find_children("*","MeshInstance3D")
+                for mesh in meshes:
+                    mesh.material_override = fabric_material()
             var packed = PackedScene.new()
             if root == null or packed.pack(root) != OK or ResourceSaver.save(packed, destination + filename.get_basename() + ".scn", ResourceSaver.FLAG_COMPRESS) != OK:
                 printerr("Cannot save ", filename)

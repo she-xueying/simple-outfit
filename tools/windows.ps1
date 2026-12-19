@@ -29,7 +29,8 @@ $assetHashes = foreach ($role in $catalog.roles) {
     $paths += "data/reference/$role.png"
     $paths += foreach ($item in $pieces) {
         "assets/$role/$($item.model).scn"
-        "previews/$role/$($item.model).webp"
+        if ($item.art) { "previews/$role/$($item.art)" }
+        else { "previews/$role/$($item.model).webp" }
     }
     foreach ($path in $paths) {
         $file = Get-Item -LiteralPath $path

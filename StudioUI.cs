@@ -107,9 +107,21 @@ public partial class Thumbnails : Node
             ExpandMode=TextureRect.ExpandModeEnum.IgnoreSize, MouseFilter=MouseFilterEnum.Ignore
         },x,y,w,h);
         string path=DressingRoom.PathFor(role,item.Model);
+        if(item.Art!=null && h<90) target.TextureFilter=CanvasItem.TextureFilterEnum.LinearWithMipmaps;
         if (images.TryGetValue(path,out var image)) target.Texture=image;
         else
         {
+            if(item.Art!=null)
+            {
+                using var single=new Image();
+                if(single.LoadPngFromBuffer(Godot.FileAccess.GetFileAsBytes($"res://previews/{role}/{item.Art}"))==Error.Ok)
+                {
+                    single.Resize(480,480,Image.Interpolation.Lanczos);
+                    single.GenerateMipmaps();
+                    target.Texture=images[path]=ImageTexture.CreateFromImage(single);
+                    return;
+                }
+            }
             string preview = $"res://previews/{role}/{item.Model}.webp";
             if (Godot.FileAccess.FileExists(preview) && !Bake(path))
             {
@@ -125,6 +137,28 @@ public partial class Thumbnails : Node
             targets.Add(target);
             if (!busy) _ = RenderQueue();
         }
+    }
+
+    // A soft, offset silhouette leaves the beige card visible around the garment.
+    private static Image ProductPreview(Image render)
+    {
+        render.Convert(Image.Format.Rgba8);
+        using var mask=render.Duplicate() as Image;
+        mask!.Resize(34,34,Image.Interpolation.Trilinear);
+        var shadow=Image.CreateEmpty(34,34,false,Image.Format.Rgba8);
+        for(int y=0;y<33;y++)
+        for(int x=0;x<34;x++)
+        {
+            float coverage=0;
+            for(int dx=-1;dx<=1;dx++)
+            for(int dy=-1;dy<=1;dy++)
+                coverage+=mask.GetPixel(Math.Clamp(x+dx,0,33),Math.Clamp(y+dy,0,33)).A;
+            shadow.SetPixel(x,y+1,new Color(.37f,.29f,.24f,coverage*.009f));
+        }
+        shadow.Resize(render.GetWidth(),render.GetHeight(),Image.Interpolation.Bilinear);
+        shadow.BlendRect(render,new Rect2I(Vector2I.Zero,render.GetSize()),Vector2I.Zero);
+        shadow.FixAlphaEdges();
+        return shadow;
     }
 
     // A single offscreen camera produces transparent product photos from the actual outfit meshes.
@@ -148,11 +182,12 @@ public partial class Thumbnails : Node
                 var mesh=model as MeshInstance3D ?? model.FindChildren("*","MeshInstance3D").OfType<MeshInstance3D>().First();
                 Aabb box=mesh.GlobalTransform*mesh.GetAabb();
                 bool bag=path.EndsWith("bag.scn");
-                camera.Size=Mathf.Max(bag?box.Size.Z:box.Size.X,box.Size.Y)*1.10f;
+                camera.Size=Mathf.Max(bag?box.Size.Z:box.Size.X,box.Size.Y)*1.14f;
                 camera.LookAtFromPosition(box.GetCenter()+(bag?Vector3.Right:Vector3.Back)*24,box.GetCenter(),Vector3.Up);
                 vp.RenderTargetUpdateMode=SubViewport.UpdateMode.Once;
                 await ToSignal(RenderingServer.Singleton,RenderingServer.SignalName.FramePostDraw);
-                using var snapshot=vp.GetTexture().GetImage();
+                using var render=vp.GetTexture().GetImage();
+                using var snapshot=ProductPreview(render);
                 #if DEBUG
                 if(Bake(path))
                 {

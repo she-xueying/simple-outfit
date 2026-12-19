@@ -39,7 +39,13 @@ def surface(rows, color, sculpt=None, count=108, samples=72, cap=True):
 
 def save(name):
     # Reflect the construction Y axis and reverse winding once.
-    for points,faces,_ in m.parts:
+    for index,(points,faces,colors) in enumerate(m.parts):
+        # Lift dark dyes gently and keep ivory trims below pure white.
+        linear=np.clip(colors,0,1.0)
+        grey=linear@np.array([.2126,.7152,.0722])
+        cloth=.91*linear+.09*grey[:,None]
+        cloth=.94*cloth+.011
+        m.parts[index]=(points,faces,cloth)
         points[:,1]=floor-points[:,1]
         points/=scale
         points[:,1]-=8.04
@@ -66,8 +72,8 @@ def upper(item,col):
     under=waist+roomy*1.45
     # The raised back supports the ponytail, with extra room at the shoulder blades.
     rows=[[neck,0,-3,27 if male else 23,23],
-        [neck+9,0,-3,45 if male else 37,30],
-        [neck+20,0,-4,width-3,39],[neck+34,0,-4,width+3,45],
+        [neck+9,0,-3,51 if male else 38,32],
+        [neck+20,0,-4,width-5,39],[neck+36,0,-4,width,45],
         [299,0,-1,width+1,49],[337,0,3,width,53+roomy*.34],
         [371,0,3,width-3,50+roomy*.39],
         [396,0,3,under+2,44+roomy*.42],
@@ -82,8 +88,8 @@ def upper(item,col):
     else:
         rows[8][3]=.49*under+.51*h
         rows[1][3]+=6
-        rows[2][0]-=5
-        rows[2][3]+=4
+        rows[2][0]-=3
+        rows[2][3]+=2
     def fabric(p,a,c,sleeve=False,sign=1):
         y=p[:,:,1].copy()
         x=p[:,:,0].copy()
@@ -98,27 +104,28 @@ def upper(item,col):
         weight=np.clip(t/33,0,1)*np.clip((y-275)/40,0,1)
         if sleeve:
             elbow=gauss((y-403)/31)
-            folds=.80*np.sin(.37*y+2.4*v+sign*u)*elbow
-            folds+=.67*np.sin(t*.44+3*u)*gauss((t-32)/15)
-            folds+=.42*np.sin(5*a+.033*y)*weight
+            folds=.86*np.sin(.21*y+2.4*v+sign*u)*elbow
+            folds+=.74*np.sin(t*.28+2.3*u)*gauss((t-32)/14)
+            folds+=.48*np.sin(4*a+.023*y)*weight
             occlusion=.20*np.maximum(0,-sign*u)**2
         else:
             side=abs(u)**2
-            folds=1.22*np.sin(t*.24+4*v+1.46*u)*gauss((t-37)/26)*side
-            folds+=.71*np.sin(.163*y+u*5)*gauss((y-324)/22)*side
-            folds+=(.76+.15*roomy)*np.sin(9*a+.014*y+.81*v)*weight
-            folds+=.52*np.cos(14*a-.018*y)*weight
+            folds=1.05*np.sin(t*.17+3*v+1.46*u)*gauss((t-37)/22)*side
+            folds+=.58*np.sin(.13*y+u*5)*gauss((y-324)/22)*side
+            folds+=(.62+.09*roomy)*np.sin(6*a+.012*y+.81*v)*weight
             occlusion=.23*side*gauss((y-355)/84)
             if not male:
                 p[:,:,2]-=7*gauss((y-347)/35)*np.maximum(-v,0)**3
             p[:,:,1]+=np.maximum(v,0)**2*6*gauss((y-neck)/15)+1.45*u*u*gauss(t/31)
-        folds*=1+.045*roomy
+        folds*=1+.021*roomy
         p[:,:,0]+=u*folds
         p[:,:,2]+=v*folds
         # Matte cloth, fine knit ribbing and contact occlusion at the trims.
-        shade=1.02-occlusion-.135*gauss((t-(19 if sleeve else 14))/1.67)
-        shade+=.042*folds+.024*np.cos(a*32+y*.012)
-        shade-=.095*gauss((y-neck-10)/4)
+        shade=1.01-occlusion-.105*gauss((t-(19 if sleeve else 14))/2.4)
+        shade+=.029*folds
+        shade-=.11*gauss((y-neck-10)/6)
+        if not sleeve:
+            shade-=.09*gauss((abs(x)-width+3)/10)*gauss((y-327)/52)
         color=material(c,shade)
         if item=='m_polo':
             piping=(abs(y-317)<2.3)|(abs(y-326)<2.3)
@@ -132,13 +139,13 @@ def upper(item,col):
             # Align stripes by actual height across sleeves and torso.
             cream=(y>305)&(y<end-17)&(((y-305)%24)<7.6)
             color=np.where(cream[:,:,None],material('efe9df',shade),color)
-        return np.where(band[:,:,None],material(rib,shade*(.955+.071*np.cos(31*a))),color)
+        return np.where(band[:,:,None],material(rib,shade*(.97+.023*np.cos(24*a))),color)
     torso=surface(rows,col,fabric,248 if stripe else 131,108)
     # Rounded crewneck with a recessed inner edge and raised rib-knit binding.
     nw=27 if male else 23
     def trim(p,a,c):
         p[:,:,1]+=6*np.maximum(0,np.cos(a))**2
-        return material(c,.946+.067*np.sin(28*a)+p[:,:,1]*0)
+        return material(c,.96+.024*np.sin(24*a)+p[:,:,1]*0)
     surface([[neck-2,0,-3,nw-1,22],[neck,0,-3,nw+1,24],
              [neck+5,0,-3,nw+10,28.6],[neck+7,0,-3,nw+11.4,29.1]],rib,trim,9,96)
     for s in [-1,1]:
@@ -146,10 +153,11 @@ def upper(item,col):
         shoulder=74 if male else 62
         broad=22 if male else 18
         cuff=14.3+roomy*.25
-        top=260 if male else 256
-        rows=[[top,s*(shoulder-10),-2,6,10],
-              [top+6,s*(shoulder-4),-2,broad-3,18],
-              [top+20,s*shoulder,-2,broad+roomy*.3,24],
+        top=255 if male else 260
+        rows=[[top,s*(shoulder-19),-2,4,8],
+              [top+6,s*(shoulder-11),-2,broad-6,17],
+              [top+15,s*(shoulder-4),-2,broad-1+roomy*.3,22],
+              [top+29,s*shoulder,-2,broad+roomy*.3,24],
               [304,s*(shoulder+4),-2,broad+roomy*.43,25+roomy*.44],
               [350,s*(shoulder+7),0,broad+roomy*.39,24+roomy*.43],
               [387,s*(85 if male else 75),0,18+roomy*.36,21+roomy*.47],
@@ -210,15 +218,15 @@ def trousers(item,c):
             z=np.interp(y,[waist,waist+16,top-35,top],[39,41,53,54])
             p[:,:,0]=p[:,:,0]*(1-b)+b*s*(width*np.sin(f)-.14)
             p[:,:,2]=p[:,:,2]*(1-b)+b*(np.sign(v)*np.cos(f)*z-1)
-            drag=.97*np.sin(y*.217+u*3.7+s*v)*gauss((y-714)/23)
-            drag+=1.34*np.sin(y*.253+s*3*u+v)*gauss((y-end+24)/19)
-            drag+=.9*np.cos(y*.16+3.5*s*u)*gauss((y-top-31)/27)
+            drag=.81*np.sin(y*.15+u*3.7+s*v)*gauss((y-714)/20)
+            drag+=1.03*np.sin(y*.18+s*3*u+v)*gauss((y-end+24)/16)
+            drag+=.7*np.cos(y*.13+3.5*s*u)*gauss((y-top-31)/24)
             drag*=.34 if wide else .89 if jeans else .63
             ridge=gauss(u/.12)
-            folds=(drag+(.99 if wide else .38)*np.sin(8*a+y*.017)+1.33*ridge*tailoring)*(1-b)
+            folds=(drag+(.75 if wide else .26)*np.sin(5*a+y*.009)+.97*ridge*tailoring)*(1-b)
             p[:,:,0]+=u*folds
             p[:,:,2]+=v*folds
-            light=1+.04*folds-.22*np.maximum(0,-s*u)**2*(1-b)-.15*gauss((y-end+6)/1.6)
+            light=1+.032*folds-.21*np.maximum(0,-s*u)**2*(1-b)-.11*gauss((y-end+6)/2)
             light-=.21*gauss((y-(520 if male else 461))/21)
             light+=.12*jeans*gauss((y-627)/78)*v*v
             light-=.085*gauss(v/.06)
@@ -250,6 +258,30 @@ def trousers(item,c):
         vertices[:,2]*=ease**1.75
     save(item)
 
+def pleated_skirt(item,c):
+    waist,hem=414,726
+    def pleats(p,a,col):
+        y=p[:,:,1].copy()
+        t=(y-waist)/(hem-waist)
+        open_out=np.clip((t-.05)/.34,0,1)
+        open_out=open_out**2*(3-2*open_out)
+        phase=20*a+.23*np.sin(3*a)*t
+        # A rounded outer fold and a narrower, slightly darker return.
+        wave=np.cos(phase)-.21*np.cos(2*phase)
+        depth=(1.4+2.9*t)*open_out*wave
+        p[:,:,0]+=depth*np.sin(a)
+        p[:,:,2]+=depth*np.cos(a)
+        p[:,:,1]+=t**3*(1.25*wave+1.35*np.cos(4*a))
+        shade=1-.17*gauss((y-464)/19)-.09*gauss((y-hem+5)/2)
+        shade-=open_out*(.17*gauss((wave+1.18)/.48)+.05*(1-wave))
+        return material(col,shade)
+    surface([[waist,0,0,50,32],[432,0,0,54,35],[458,0,0,63,42],
+             [510,0,0,77,54],[584,0,1,89,65],[667,0,1,104,72],
+             [hem-3,0,1,113,76],[hem,0,1,112.5,75.6]],c,pleats,84,240,False)
+    surface([[waist,0,0,51,33],[waist+3,0,0,52,34],
+             [waist+17,0,0,55,36],[waist+19,0,0,54.8,35.7]],'968c9f',count=8)
+    save(item)
+
 def footwear(item,c):
     sport=item in ('trainer','m_runner')
     boot=item in ('boot','m_desert')
@@ -263,16 +295,16 @@ def footwear(item,c):
                 p[:,:,0]=x+(p[:,:,0]-x)*np.maximum(abs(u),1e-6)**(-.20)+s*1.4*v
                 p[:,:,2]+=.08*v*(1-v*v)*50
                 y=p[:,:,1]-floor
-                light=1-.23*gauss((y+h)/2.1)+.026*v
-                light-=.13*gauss((y+h-4)/.9)
+                light=1-.15*gauss((y+h)/2.6)+.034*v
+                light-=.08*gauss((y+h-4)/1.5)
                 if sport:
                     light-=.22*gauss((y+38)/9)*np.maximum(v,0)**2
                 if boot:
                     light-=.13*gauss((y+58)/3)
                 return material(col,light)
             surface([[floor+y,x,z,w,d] for y,z,w,d in rows],color,toe,26,72)
-        shoe([[-h,17,25,60],[-h+3,17,26,61],[-3,17,26,61],[0,17,24.5,60]],sole)
-        shoe([[-(89 if boot else 65),-4,18,19],[-50,-4,19,21],[-43,1,22,32],
+        shoe([[-h,17,24.5,59],[-h+3,17,26,61],[-4,17,26,61],[-1,17,25,60],[0,17,23,58]],sole)
+        shoe([[-(89 if boot else 65),-4,15,17],[-(85 if boot else 61),-4,18,19],[-50,-4,19,21],[-43,1,22,32],
               [-37,8,22.5,42],[-30,15,24,56],[-h,17,25,60]],c)
         if male:
             menswear.shoe_details(item,x,s,floor,pipe,shoe)
@@ -323,7 +355,7 @@ def accessory(item,c):
             for i,k in [(0,cx),(2,18)]:
                 v=p[:,:,i]-k
                 p[:,:,i]=k+v*(1.25-.25*abs(v)/(20 if i==0 else 58))
-            return material(col,.89+.1*np.cos(a*2)+.03*np.sin(.21*p[:,:,1]))
+            return material(col,.94+.06*np.cos(a*2)+.025*np.sin(.065*p[:,:,1]))
         surface([[y,cx,18,14,49],[y+4,cx,18,16,51],[y+61,cx,18,22,58],
                  [y+70,cx,18,21,56],[y+73,cx,18,19,53]],c,leather,37,80)
         for s in [-1,1]:
@@ -354,7 +386,12 @@ def generate(roles=('female','male')):
             if role not in piece['roles']:
                 continue
             name=piece['model']
-            makers[piece['slot']](name,palette.get(name,piece['color']))
+            if piece.get('set'):
+                from reference_wear import build
+                build(piece, surface, pipe, save)
+                continue
+            make=pleated_skirt if name=='pleated' else makers[piece['slot']]
+            make(name,palette.get(name,piece['color']))
 
 if __name__=='__main__':
     import argparse

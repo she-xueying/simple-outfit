@@ -87,6 +87,16 @@
       "roles": ["female"]
     },
     {
+      "id": "pleated",
+      "name": "雾紫百褶半身裙",
+      "slot": "bottom",
+      "color": "aca2b3",
+      "scenes": ["约会", "通勤", "休闲"],
+      "tone": "soft",
+      "model": "pleated",
+      "roles": ["female"]
+    },
+    {
       "id": "loafer",
       "name": "黑色乐福鞋",
       "slot": "shoes",
@@ -285,6 +295,26 @@
       "tone": "dark",
       "model": "m_workbag",
       "roles": ["male"]
-    }
+    },
+    {"id":"ref_hood","name":"浅灰抽绳连帽卫衣","slot":"top","color":"ded9d9","scenes":["休闲"],"tone":"soft","model":"ref_hood","roles":["male"],"part":"outer","set":1,"art":"01_hood.png"},
+    {"id":"ref_white","name":"白色圆领短袖","slot":"top","color":"fffafa","scenes":["休闲"],"tone":"soft","model":"ref_white","roles":["male"],"part":"top","set":1,"art":"02_white.png"},
+    {"id":"ref_shorts","name":"深灰工装短裤","slot":"bottom","color":"61595a","scenes":["休闲"],"tone":"soft","model":"ref_shorts","roles":["male"],"part":"bottom","set":1,"art":"03_shorts.png"},
+    {"id":"ref_cream","name":"奶油色运动鞋","slot":"shoes","color":"f4e8dc","scenes":["休闲"],"tone":"soft","model":"ref_cream","roles":["male"],"part":"shoes","set":1,"art":"04_cream.png"},
+    {"id":"ref_socks","name":"白色罗纹中筒袜","slot":"extra","color":"fffafa","scenes":["休闲"],"tone":"soft","model":"ref_socks","roles":["male"],"part":"socks","set":1,"art":"05_socks.png"},
+    {"id":"ref_silver","name":"银色链条项链","slot":"extra","color":"ccc6c3","scenes":["休闲"],"tone":"soft","model":"ref_silver","roles":["male"],"part":"neck","set":1,"art":"06_silver.png"},
+    {"id":"ref_mini","name":"黑色翻盖胸包","slot":"extra","color":"373337","scenes":["休闲"],"tone":"soft","model":"ref_mini","roles":["male"],"part":"chest","set":1,"art":"07_mini.png"},
+    {"id":"ref_side","name":"黑色斜挎小方包","slot":"extra","color":"302c2e","scenes":["休闲"],"tone":"soft","model":"ref_side","roles":["male"],"part":"bag","set":1,"art":"08_side.png"},
+    {"id":"ref_varsity","name":"藏青拼条棒球夹克","slot":"top","color":"303852","scenes":["休闲"],"tone":"soft","model":"ref_varsity","roles":["male"],"part":"outer","set":2,"art":"09_varsity.png"},
+    {"id":"ref_grey","name":"浅灰圆领短袖","slot":"top","color":"e6e2e1","scenes":["休闲"],"tone":"soft","model":"ref_grey","roles":["male"],"part":"top","set":2,"art":"10_grey.png"},
+    {"id":"ref_jog","name":"黑色束脚运动裤","slot":"bottom","color":"252223","scenes":["休闲"],"tone":"soft","model":"ref_jog","roles":["male"],"part":"bottom","set":2,"art":"11_jog.png"},
+    {"id":"ref_run","name":"黑灰拼色运动鞋","slot":"shoes","color":"77767b","scenes":["休闲"],"tone":"soft","model":"ref_run","roles":["male"],"part":"shoes","set":2,"art":"12_run.png"},
+    {"id":"ref_cap","name":"藏青棒球帽","slot":"extra","color":"303145","scenes":["休闲"],"tone":"soft","model":"ref_cap","roles":["male"],"part":"hat","set":2,"art":"13_cap.png"},
+    {"id":"ref_time","name":"黑带银框腕表","slot":"extra","color":"39373b","scenes":["休闲"],"tone":"soft","model":"ref_time","roles":["male"],"part":"wrist","set":2,"art":"14_time.png"},
+    {"id":"ref_crop","name":"奶杏短款针织开衫","slot":"top","color":"f6e8dd","scenes":["约会"],"tone":"soft","model":"ref_crop","roles":["female"],"part":"outer","set":3,"art":"15_crop.png"},
+    {"id":"ref_tank","name":"白色吊带背心","slot":"top","color":"fffbf9","scenes":["约会"],"tone":"soft","model":"ref_tank","roles":["female"],"part":"top","set":3,"art":"16_tank.png"},
+    {"id":"ref_blue","name":"浅蓝高腰牛仔裤","slot":"bottom","color":"c3cedf","scenes":["约会"],"tone":"soft","model":"ref_blue","roles":["female"],"part":"bottom","set":3,"art":"17_blue.png"},
+    {"id":"ref_lace","name":"米白系带休闲鞋","slot":"shoes","color":"fbf4ee","scenes":["约会"],"tone":"soft","model":"ref_lace","roles":["female"],"part":"shoes","set":3,"art":"18_lace.png"},
+    {"id":"ref_band","name":"奶油色宽发箍","slot":"extra","color":"f6e3d3","scenes":["约会"],"tone":"soft","model":"ref_band","roles":["female"],"part":"hat","set":3,"art":"19_band.png"},
+    {"id":"ref_purse","name":"米白弧口手提包","slot":"extra","color":"f6e8dc","scenes":["约会"],"tone":"soft","model":"ref_purse","roles":["female"],"part":"bag","set":3,"art":"20_purse.png"}
   ]
 }

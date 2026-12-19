@@ -8,12 +8,10 @@ internal sealed record SavedOutfit(string Name,string Role,string Scene,string[]
 {
     public Look? Resolve(Catalog catalog)
     {
-        if(Ids is not { Length: 3 or 4 } || !PersonalCloset.ValidName(Name) ||
+        if(Ids is not { Length: >=3 and <=10 } || !PersonalCloset.ValidName(Name) ||
            !PersonalCloset.ValidName(Scene) || !catalog.Roles.Contains(Role)) return null;
         var parts=Ids.Select(id=>catalog.For(Role).FirstOrDefault(p=>p.Id==id)).ToArray();
-        if(parts[0]?.Slot!="top" || parts[1]?.Slot!="bottom" || parts[2]?.Slot!="shoes" ||
-           (parts.Length==4 && parts[3]?.Slot!="extra")) return null;
-        return new Look(Scene,parts[0]!,parts[1]!,parts[2]!,parts.ElementAtOrDefault(3));
+        return parts.Any(p=>p==null)?null:Look.Assemble(Scene,parts.OfType<Piece>());
     }
 }
 
@@ -30,7 +28,7 @@ internal sealed class PersonalCloset(string directory)
         if(new FileInfo(path).Length>4*1024*1024) throw new InvalidDataException();
         var entries=JsonSerializer.Deserialize<List<SavedOutfit>>(File.ReadAllBytes(path));
         if(entries==null || entries.Any(s=>s==null || !ValidName(s.Name) || !ValidName(s.Scene)
-            || s.Role is not ("male" or "female") || s.Ids is not { Length: 3 or 4 }))
+            || s.Role is not ("male" or "female") || s.Ids is not { Length: >=3 and <=10 }))
             throw new InvalidDataException();
         Outfits=entries;
     }

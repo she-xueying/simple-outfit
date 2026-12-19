@@ -26,17 +26,15 @@ public partial class Studio
     {
         if (loading || !piece.Roles.Contains(role)) return;
         var items=catalog.For(role).ToArray();
-        var look=worn??Catalog.Recommend(piece.Slot is "top" or "bottom" ? piece :
+        var look=worn??Catalog.Recommend(piece.Set>0 || piece.Slot is "top" or "bottom" ? piece :
             items.First(p=>p.Slot=="top"),items).FirstOrDefault();
         if (look==null) return;
-        var edited=piece.Slot switch
+        if(piece.Position=="outer" && look.Top.Set==0)
         {
-            "top" => look with { Top=piece },
-            "bottom" => look with { Bottom=piece },
-            "shoes" => look with { Shoes=piece },
-            "extra" => look with { Extra=piece },
-            _ => throw new ArgumentException()
-        };
+            var inner=items.First(p=>p.Set==piece.Set && p.Position=="top");
+            look=look with { Top=inner };
+        }
+        var edited=look.Change(piece.Position,piece);
         await Switch(edited with { Scene="自选" });
     }
 
@@ -46,6 +44,23 @@ public partial class Studio
         {
             Surface(choices,0,65,534,198,Soft,18);
             LabelAt(choices,"先选一件单品，再点击其他单品逐件替换",0,135,534,50,17,Accent,false,HorizontalAlignment.Center);
+            return;
+        }
+        var current=worn.Display.ToArray();
+        if(current.Length>4 || current.Any(p=>p.Set>0))
+        {
+            for(int i=0;i<current.Length;i++)
+            {
+                var part=current[i];
+                int x=270*(i%2),y=62+43*(i/2);
+                var card=ActionAt(choices,"",x,y,264,39,()=>{category=part.Slot;Refresh();},Soft);
+                photos.Show(card,role,part,5,3,33,33);
+                LabelAt(card,part.Name,43,2,171,35,14,Ink);
+                if(part.Slot=="extra" || part.Position=="outer")
+                    ActionAt(choices,"移除",x+211,y+2,50,35,()=>{
+                        if(!loading && worn!=null) _=Switch(worn.Change(part.Position,null) with { Scene="自选" });
+                    },Soft,Accent,14,13);
+            }
             return;
         }
         for(int i=0;i<4;i++)
@@ -59,7 +74,7 @@ public partial class Studio
             LabelAt(card,piece?.Name??"选择配饰",79,32,174,32,15,Ink,true);
             if(slot=="extra" && piece!=null)
                 ActionAt(choices,"移除",x+194,y+5,60,29,()=>{
-                    if(!loading && worn!=null) _=Switch(worn with { Extra=null,Scene="自选" });
+                    if(!loading && worn!=null) _=Switch(worn.Change(piece.Position,null) with { Scene="自选" });
                 },Soft,Accent,14,14);
         }
         LabelAt(choices,"点击衣橱中的单品替换同类衣物，其余搭配保持不变",0,232,534,42,15,Muted);
@@ -83,7 +98,8 @@ public partial class Studio
         var outfit=worn;
         var box=Dialog("保存套装");
         int i=0;
-        foreach(var piece in outfit.Pieces) photos.Show(box,role,piece,35+106*i++,78,98,91);
+        int w=424/Math.Max(4,outfit.Pieces.Count());
+        foreach(var piece in outfit.Display) photos.Show(box,role,piece,35+w*i++,78,w-4,91);
         var input=NameInput(box,32,191,428,outfit.Scene+"搭配 "+(closet.Outfits.Count(s=>s.Role==role)+1));
         var status=LabelAt(box,"",32,238,428,32,14,Accent);
         ActionAt(box,"保存",32,279,428,48,()=>{
@@ -130,7 +146,10 @@ public partial class Studio
             LabelAt(row,entry.Name,14,4,270,29,16,Ink,true);
             int j=0;
             if(look!=null)
-                foreach(var p in look.Pieces) photos.Show(row,role,p,14+51*j++,34,44,39);
+            {
+                int w=Math.Min(51,275/look.Pieces.Count());
+                foreach(var p in look.Display) photos.Show(row,role,p,14+w*j++,34,w-3,39);
+            }
             else LabelAt(row,"部分单品不可用",14,35,236,32,14,Muted);
             LabelAt(row,look==null?"":"试穿",294,20,62,38,16,Accent,true);
             ActionAt(rows,"删除",369,i*85+18,60,42,()=>{

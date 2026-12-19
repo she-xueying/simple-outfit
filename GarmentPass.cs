@@ -39,9 +39,10 @@ internal sealed partial class GarmentPass : SubViewport
         }
     }
 
-    public void SetLook(string role,ImageTexture? sheet,Rect2[] regions,PackedScene?[] outfit,bool active)
+    public void SetLook(string role,ImageTexture? sheet,Rect2[] regions,PackedScene?[] outfit,Look? look,
+                        Mesh? skin, ShaderMaterial? exposure)
     {
-        dressed=active && sheet!=null;
+        dressed=look!=null && sheet!=null;
         bool male=role=="male";
         float floor=male?982:989;
         float scale=male?56.9f:57.6f;
@@ -59,10 +60,15 @@ internal sealed partial class GarmentPass : SubViewport
             if(!dressed || sheet==null) continue;
             turn.Position=new Vector3((i-1)*Column/scale,0,0);
             foreach(var model in outfit.Skip(1)) turn.AddChild(model!.Instantiate());
+            if(exposure!=null)
+                turn.GetChild(0).AddChild(new MeshInstance3D { Mesh=skin, MaterialOverride=exposure });
+            // The exposed ankle is 14 atlas pixels behind the side-view trouser cuff.
+            if(look?.Bottom.Model=="pleated" && i==1) turn.GetChild<Node3D>(2).Position+=Vector3.Forward*(14f/scale);
             centers[i]=new Vector2(origins[i],Top+Height/2)-regions[i].GetCenter();
             var m=(ShaderMaterial)layers[i].Material;
             m.SetShaderParameter("sheet",sheet);
             m.SetShaderParameter("male",male);
+            m.SetShaderParameter("layered",look?.Top.Set>0);
             m.SetShaderParameter("column",i);
             m.SetShaderParameter("origin",origins[i]);
         }
@@ -140,6 +146,7 @@ render_mode unshaded;
 uniform sampler2D sheet : filter_linear_mipmap, repeat_disable;
 uniform int column;
 uniform bool male;
+uniform bool layered;
 uniform float origin;
 """ + Occlusion + """
 
@@ -154,6 +161,13 @@ void fragment() {
 
     if(cloth.a<.001) discard;
     float foreground=occlusion(p,src,column,male).y;
+    // The back of a collar sits behind the neck in the front portrait.
+    if(layered && column==0 && y>214. && y<276.) {
+        float radius=male?24.:20.;
+        float end=male?257.:255.;
+        float neck=(1.-smoothstep(radius,radius+3.,abs(x)))*(1.-smoothstep(end-2.,end,y));
+        foreground=max(foreground,neck);
+    }
     if(!male && back && abs(x)<40. && y<375.) {
         float contact=1.-smoothstep(.40,.82,texture(sheet,(p-vec2(2.,3.))/atlas).r);
         cloth.rgb*=1.-.16*contact;

@@ -28,7 +28,7 @@ func _initialize() -> void:
         for item in catalog.items:
             if role in item.roles and not paths.has(folder+item.model+".scn"):
                 paths.append(folder+item.model+".scn")
-                paths.append("previews/"+role+"/"+item.model+".webp")
+                paths.append("previews/"+role+"/"+item.get("art",item.model+".webp"))
     for path in paths:
         assert(packer.add_file("res://"+path,"res://"+path) == OK)
     assert(packer.flush() == OK)

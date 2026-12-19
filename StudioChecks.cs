@@ -177,6 +177,52 @@ public partial class Studio
                 foreach(var piece in catalog.For(role).Where(p=>p.Slot is "top" or "bottom"))
                 {
                     await SelectPiece(piece);
+                    if(piece.Position=="outer")
+                    {
+                        category="top";
+                        Refresh();
+                        await ToSignal(GetTree(),SceneTree.SignalName.ProcessFrame);
+                        wardrobe.GetChildren().OfType<ScrollContainer>().Single().ScrollVertical=10000;
+                        await Snapshot("ref-"+piece.Set);
+                        ClickView(1);
+                        await Snapshot("ref-side-"+piece.Set);
+                        ClickView(2);
+                        await Snapshot("ref-back-"+piece.Set);
+                        ClickView(0);
+                        room.Rotate(-.7f);
+                        await Snapshot("ref-angle-"+piece.Set);
+                        room.ResetView();
+                    }
+                    if(piece.Model=="pleated")
+                    {
+                        if(role!="female" || worn?.Bottom!=piece) throw new Exception("Skirt fit failed");
+                        category="bottom";
+                        Refresh();
+                        var list=wardrobe.GetChildren().OfType<ScrollContainer>().Single();
+                        await ToSignal(GetTree(),SceneTree.SignalName.ProcessFrame);
+                        list.ScrollVertical=10000;
+                        for(int angle=0;angle<3;angle++)
+                        {
+                            ClickView(angle);
+                            if(!room.MatchesClothing(worn,role) || !bodyIds.SequenceEqual(room.BodyIds()))
+                                throw new Exception("Skirt view changed model");
+                            await Snapshot("skirt-"+angle);
+                        }
+                        ClickView(0);
+                        room.Rotate(-.75f);
+                        await Snapshot("skirt-rotate");
+                        room.ResetView();
+                        foreach(var candidate in looks)
+                        {
+                            await Switch(candidate);
+                            ClickView(1);
+                            await Snapshot("skirt-side-"+candidate.Shoes.Model);
+                            ClickView(0);
+                        }
+                        await Switch(looks[0]);
+                        category="top";
+                        Refresh();
+                    }
                     if(piece.Id is "berry" or "m_oxford")
                     {
                         await Snapshot(role+"-chain");
@@ -389,6 +435,51 @@ public partial class Studio
                 closet.RemoveOutfit(mine[0]);
                 closet.Load();
                 if(closet.Outfits.Count!=count+1) throw new Exception("Remove saved outfit failed");
+            }
+            foreach(int set in new[]{1,2,3})
+            {
+                await Reset(set==3?"female":"male");
+                var parts=catalog.For(role).Where(p=>p.Set==set).ToArray();
+                if(parts.Length!=(set==1?8:6)) throw new Exception("Reference item count");
+                await SelectPiece(parts[0]);
+                var full=worn!;
+                foreach(var part in parts)
+                    if(!full.Pieces.Contains(part) || Catalog.Recommend(part,catalog.Items).Single()!=full)
+                        throw new Exception("Missing reference item "+part.Id);
+                ToggleManual();
+                await snapshot("ref-manual-"+set);
+                closet.SaveOutfit(role,"原图搭配"+set,full);
+                closet=new PersonalCloset(folder.FullName);
+                closet.Load();
+                var loaded=closet.Outfits[0].Resolve(catalog);
+                if(loaded!=full) throw new Exception("Layered save mismatch");
+                foreach(var part in parts.Where(p=>p.Position=="outer" || p.Slot=="extra"))
+                {
+                    await Switch(full.Change(part.Position,null));
+                    if(worn!.Pieces.Contains(part) || worn.Pieces.Count()!=parts.Length-1)
+                        throw new Exception("Removing one layer affected others");
+                    if(part.Position=="outer") await snapshot("ref-inner-"+set);
+                    await ReplacePiece(part);
+                    if(!worn!.Pieces.SequenceEqual(full.Pieces)) throw new Exception("Layer swap failed");
+                }
+                if(set==1)
+                {
+                    foreach(string position in new[]{"hat","wrist","top","outer"})
+                        await ReplacePiece(catalog.For(role).Single(p=>p.Set==2 && p.Position==position));
+                    var mixed=worn!;
+                    if(mixed.Pieces.Count()!=10 || mixed.Top.Set!=2 || mixed.Outer?.Set!=2 ||
+                       mixed.Bag!=full.Bag || mixed.Chest!=full.Chest || mixed.Socks!=full.Socks)
+                        throw new Exception("Mixed set lost a slot");
+                    await snapshot("ref-mixed");
+                    closet.SaveOutfit(role,"混搭",mixed);
+                    closet=new PersonalCloset(folder.FullName);
+                    closet.Load();
+                    if(closet.Outfits[0].Resolve(catalog)!=mixed) throw new Exception("Mixed set lost on reload");
+                }
+                await Reset(role);
+                await Switch(loaded);
+                if(worn!=full || !room.MatchesClothing(full,role)) throw new Exception("Reference rewear failed");
+                GD.Print($"Reference {set} restored: {parts.Length} items");
             }
             await Reset("female");
             GD.Print("Manual swaps, explicit saves and rewear OK");

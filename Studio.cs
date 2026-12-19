@@ -146,6 +146,7 @@ public partial class Studio : Control
         Refresh();
     }
 
+    private (string Role,string Category)? lastTab;
     private void Refresh()
     {
         ClearChildren(roles);
@@ -158,6 +159,9 @@ public partial class Studio : Control
                 if(target!=role || loading) _=Reset(target);
             },active?Accent:Colors.Transparent,active?Paper:Ink,20,15);
         }
+        int offset=lastTab==(role,category)
+            ? wardrobe.GetChildren().OfType<ScrollContainer>().FirstOrDefault()?.ScrollVertical??0 : 0;
+        lastTab=(role,category);
         ClearChildren(wardrobe);
         Surface(wardrobe,0,0,610,Size.Y,Paper,0);
         LabelAt(wardrobe,"我的衣橱",38,29,229,49,30,Ink,true);
@@ -178,6 +182,7 @@ public partial class Studio : Control
         var scroll=Place(wardrobe,new ScrollContainer {
             HorizontalScrollMode=ScrollContainer.ScrollMode.Disabled
         },38,159,544,cardHeight*2+15);
+        if(offset>0) scroll.SetDeferred(ScrollContainer.PropertyName.ScrollVertical,offset);
         var items = catalog.For(role).Where(p=>p.Slot==category).ToArray();
         var grid=Put(scroll,new Control { CustomMinimumSize=new Vector2(534,((items.Length+1)/2)*(cardHeight+14)-14) });
         for(int i=0;i<items.Length;i++)
@@ -188,7 +193,7 @@ public partial class Studio : Control
             Color bg=selected?new Color("eaf0e8"):Soft;
             var card=ActionAt(grid,"",i%2*274,i/2*(cardHeight+14),260,cardHeight,()=>{
                 if (manual) _=ReplacePiece(piece);
-                else if (piece.Slot is "top" or "bottom") _=SelectPiece(piece);
+                else if (piece.Set>0 || piece.Slot is "top" or "bottom") _=SelectPiece(piece);
                 else Details(piece);
             },bg);
             card.TooltipText=piece.Name+" · "+string.Join(" / ",piece.Scenes);
@@ -235,6 +240,21 @@ public partial class Studio : Control
             bool active=look==worn;
             float y=62+i*73;
             Color bg=active?new Color("e7efe6"):Soft;
+            if(look.Outer!=null)
+            {
+                var set=ActionAt(choices,"",0,y,534,194,()=>_=Switch(look),bg);
+                LabelAt(set,"原图搭配  ·  "+look.Pieces.Count()+" 件",16,6,356,34,16,Accent,true);
+                LabelAt(set,active?"试穿中":"试穿",446,6,76,34,14,Accent,active,HorizontalAlignment.Center);
+                int k=0;
+                foreach(var p in look.Display)
+                {
+                    int x0=14+254*(k%2),y0=43+37*(k/2);
+                    photos.Show(set,role,p,x0,y0,34,34);
+                    LabelAt(set,p.Name,x0+42,y0,199,34,14,Ink);
+                    k++;
+                }
+                continue;
+            }
             var row=ActionAt(choices,"",0,y,534,64,()=>_=Switch(look),bg);
             row.TooltipText=string.Join(" · ",look.Pieces.Select(p=>p.Name));
             LabelAt(row,look.Scene,17,0,56,64,16,Accent,true);
